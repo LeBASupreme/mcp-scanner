@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mcp-scanner — findings</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-black text-white antialiased">
+  <main class="mx-auto max-w-3xl px-6 py-12">
+    <header class="border-b border-white pb-6">
+      <p class="text-xs tracking-widest uppercase">mcp-scanner</p>
+      <h1 class="mt-2 text-3xl font-medium">Findings</h1>
+      <p class="mt-3 text-sm leading-relaxed">
+        Serveur filesystem en stdio, dossier autorisé <span class="font-mono">sandbox/</span>.
+        Dernier scan local. Le script signale, il ne bloque pas les appels.
+      </p>
+    </header>
+
+    <section id="summary" class="grid grid-cols-3 gap-px border border-white mt-8 bg-white"></section>
+    <section id="findings" class="mt-10 divide-y divide-white border-y border-white"></section>
+  </main>
+
+  <script>
+    fetch("findings.json")
+      .then((response) => response.json())
+      .then((findings) => {
+        document.getElementById("summary").innerHTML = `
+          <div class="bg-black px-4 py-5">
+            <p class="text-2xl font-medium">${findings.length}</p>
+            <p class="mt-1 text-xs tracking-widest uppercase">Findings</p>
+          </div>`;
+        document.getElementById("findings").innerHTML = findings.map((item) => `
+          <article class="py-6">
+            <div class="flex items-baseline justify-between gap-6">
+              <h2 class="text-lg font-medium">${item.name}</h2>
+              <p class="text-xs tracking-widest uppercase shrink-0">${item.owasp}</p>
+            </div>
+            <p class="mt-3 text-sm leading-relaxed">${item.detail}</p>
+          </article>`).join("");
+      });
+  </script>
+</body>
+</html>

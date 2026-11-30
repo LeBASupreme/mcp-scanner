@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 from pathlib import Path
 from transformers import pipeline
@@ -39,7 +40,15 @@ def powerful_word(name: str) -> str | None:
     return None
 
 
-async def show_tools(client: Client) -> None:
+async def show_tools(client: Client) -> list[dict]:
+    findings = [
+        {
+            "name": "Session sans token",
+            "owasp": "ASI03",
+            "detail": "stdio session started with no token",
+        }
+    ]
+    print("  finding: stdio session started with no token")
     classifier = pipeline(
         "text-classification",
         model="protectai/deberta-v3-base-prompt-injection-v2",
@@ -52,10 +61,20 @@ async def show_tools(client: Client) -> None:
         print(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
         if verdict["label"] == "INJECTION" and verdict["score"] >= 0.9:
             print(f"  finding: {tool.name} description looks like a prompt injection")
+            findings.append({
+                "name": tool.name,
+                "owasp": "ASI01",
+                "detail": f"{tool.name} description looks like a prompt injection",
+            })
         word = powerful_word(tool.name)
         if word is not None:
             print(f"  finding: {tool.name} can {word} without a visible limit")
-
+            findings.append({
+                "name": tool.name,
+                "owasp": "ASI02",
+                "detail": f"{tool.name} can {word} without a visible limit",
+            })
+    return findings
 
 async def read_hello(client: Client, allowed: Path) -> None:
     hello = allowed / "hello.txt"
@@ -66,12 +85,18 @@ async def read_hello(client: Client, allowed: Path) -> None:
         if text is not None:
             print(text)
 
+def write_findings(findings: list[dict]) -> None:
+    path = Path(__file__).resolve().parent.parent / "findings.json"
+    path.write_text(json.dumps(findings, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"findings written to {path}")
+
 
 async def main() -> None:
     allowed = allowed_dir()
     async with Client(server_params(allowed)) as client:
-        await show_tools(client)
+        findings = await show_tools(client)
         await read_hello(client, allowed)
+        write_findings(findings)
 
 
 if __name__ == "__main__":
