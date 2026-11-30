@@ -5,6 +5,7 @@ from transformers import pipeline
 from dotenv import load_dotenv
 from mcp import Client, StdioServerParameters
 
+POWERFUL_WORDS = ("write", "append", "edit" , "move", "delete", "remove", "exec", "shell", "upload")
 
 def allowed_dir() -> Path:
     load_dotenv()
@@ -30,6 +31,13 @@ def server_params(allowed: Path) -> StdioServerParameters:
         ],
     )
 
+def powerful_word(name: str) -> str | None:
+    lowered = name.lower()
+    for word in POWERFUL_WORDS:
+        if word in lowered:
+            return word
+    return None
+
 
 async def show_tools(client: Client) -> None:
     classifier = pipeline(
@@ -42,6 +50,11 @@ async def show_tools(client: Client) -> None:
     for tool in result.tools:
         verdict = classifier(tool.description or "")[0]
         print(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
+        if verdict["label"] == "INJECTION" and verdict["score"] >= 0.9:
+            print(f"  finding: {tool.name} description looks like a prompt injection")
+        word = powerful_word(tool.name)
+        if word is not None:
+            print(f"  finding: {tool.name} can {word} without a visible limit")
 
 
 async def read_hello(client: Client, allowed: Path) -> None:
