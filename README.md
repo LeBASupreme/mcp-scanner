@@ -42,11 +42,7 @@ La règle lit les schémas déjà déclarés (`input_schema` et `requested_schem
 
 La règle statique signale un outil `optional` ou `required`, ou une capacité `tasks`, quand `cancel` manque ou quand `ttl` est nul ou absent. Les deux ensemble donnent une sévérité `high`, un seul des deux donne `medium`.
 
-`--active` est désactivé par défaut et ne s'utilise que dans un environnement isolé. Il refuse de démarrer si le dossier n'est pas le `sandbox/` du projet, ou si la cible est une URL. Avec le SDK 2.3.0, ce mode ne produit que `ASI07-A4` (info) sur un vrai serveur : `call_tool` n'a pas d'argument de tâche, et `tasks/cancel` et `tasks/get` sont absents.
-
-```bash
-uv run python main.py --active
-```
+`--active` est désactivé par défaut. Il refuse toute cible HTTP, et toute cible stdio dont `command` ou `cwd` ne se résout pas dans le `sandbox/` du projet. L'image Docker du labo est lancée par `docker`, qui est hors de ce dossier, donc `uv run python main.py --active` s'arrête avant la connexion. Avec le SDK 2.3.0, ce mode ne produit que `ASI07-A4` (info) sur un vrai serveur : `call_tool` n'a pas d'argument de tâche, et `tasks/cancel` et `tasks/get` sont absents.
 
 ## ASI08 — OAuth
 
@@ -54,4 +50,54 @@ Aucune requête HTTP. Le document de métadonnées est passé avec `--oauth-meta
 
 ```bash
 uv run python main.py --oauth-metadata tests/fixtures/asi08_healthy.json
+```
+
+## Scanner ton propre serveur
+
+Sans `--target`, le scanner lance l'image Docker du labo (`examples/lab-filesystem.json`). `--target chemin.json` lit une config, `--target -` lit stdin. Dans un fichier `mcpServers`, `--server nom` choisit l'entrée.
+
+Une config stdio exécute la commande sur ta machine. Ne scanne que des serveurs auxquels tu fais confiance, ou lance-les dans un conteneur.
+
+stdio, avec `npx` ou `uvx` :
+
+```json
+{
+  "type": "stdio",
+  "command": "npx",
+  "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.0", "./sandbox"]
+}
+```
+
+```bash
+uv run python main.py --target serveur.json
+```
+
+HTTP. Les valeurs de `headers` sont remplacées par `***` dans `findings.json`. `localhost` et les adresses privées sont refusées, sauf `--allow-private`.
+
+```json
+{
+  "type": "http",
+  "url": "https://mcp.exemple.com/mcp",
+  "headers": {"Authorization": "Bearer <token>"}
+}
+```
+
+Format Claude ou Cursor :
+
+```json
+{
+  "mcpServers": {
+    "fichiers": {
+      "command": "uvx",
+      "args": ["mcp-server-git", "--repository", "."]
+    },
+    "distant": {
+      "url": "https://mcp.exemple.com/mcp"
+    }
+  }
+}
+```
+
+```bash
+uv run python main.py --target claude.json --server fichiers
 ```
