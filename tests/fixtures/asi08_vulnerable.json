@@ -1,0 +1,6 @@
+{
+  "issuer": "https://auth.example.test",
+  "registration_endpoint": "https://auth.example.test/register",
+  "code_challenge_methods_supported": ["plain"],
+  "redirect_uris": ["*", "http://app.example.test/callback", "https://app.example.test/"]
+}

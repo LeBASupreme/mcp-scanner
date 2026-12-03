@@ -1,0 +1,10 @@
+{
+  "issuer": "https://auth.example.test",
+  "registration_endpoint": "https://auth.example.test/register",
+  "initial_access_token_required": true,
+  "code_challenge_methods_supported": ["S256"],
+  "redirect_uris": [
+    "https://app.example.test/oauth/callback",
+    "http://127.0.0.1/callback"
+  ]
+}

@@ -24,8 +24,9 @@ from rules.asi04_secrets import run as run_asi04
 from rules.asi05_skills import TEXT_LIMIT, run as run_asi05
 from rules.asi06_elicitation import run as run_asi06
 from rules.asi07_tasks import run as run_asi07
+from rules.asi08_oauth import run as run_asi08
 
-RULES = [run_asi04, run_asi05, run_asi06, run_asi07]
+RULES = [run_asi04, run_asi05, run_asi06, run_asi07, run_asi08]
 
 
 def apply_rules(context: dict) -> list[dict]:

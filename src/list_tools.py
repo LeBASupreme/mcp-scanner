@@ -182,6 +182,7 @@ def write_findings(findings: list[dict]) -> None:
 async def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--active", action="store_true")
+    parser.add_argument("--oauth-metadata")
     args = parser.parse_args(argv)
     allowed = allowed_dir()
     sandbox = (Path(__file__).resolve().parent.parent / "sandbox").resolve()
@@ -189,6 +190,8 @@ async def main(argv: list[str] | None = None) -> None:
         ensure_local_sandbox(allowed, sandbox, "stdio")
     params = server_params(allowed)
     rule_context = {"config": {"args": list(params.args), "env": {}}}
+    if args.oauth_metadata:
+        rule_context["oauth_metadata"] = json.loads(Path(args.oauth_metadata).read_text(encoding="utf-8"))
     if args.active:
         rule_context.update(
             {

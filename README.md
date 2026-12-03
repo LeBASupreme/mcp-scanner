@@ -47,3 +47,11 @@ La règle statique signale un outil `optional` ou `required`, ou une capacité `
 ```bash
 uv run python main.py --active
 ```
+
+## ASI08 — OAuth
+
+Aucune requête HTTP. Le document de métadonnées est passé avec `--oauth-metadata fichier.json`. Sans document, aucun finding. La règle signale un `registration_endpoint` sans `initial_access_token_required`, l'absence de `S256`, et des `redirect_uris` vides, avec `*`, en `http://` hors localhost, ou limitées au domaine seul. Ce n'est pas une tentative d'enregistrement.
+
+```bash
+uv run python main.py --oauth-metadata tests/fixtures/asi08_healthy.json
+```
