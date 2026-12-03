@@ -88,4 +88,4 @@ def test_lab_fallback_mounts_the_project_sandbox():
     assert target.command == "docker"
     assert target.name == "lab"
     assert f"{sandbox.resolve()}:/sandbox:ro" in target.args
-    assert "mcp-lab-filesystem" in target.args
+    assert "veilmcp-lab-filesystem" in target.args

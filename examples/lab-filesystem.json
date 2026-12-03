@@ -2,7 +2,7 @@
   "type": "stdio",
   "name": "lab",
   "command": "docker",
-  "args": ["run", "-i", "--rm", "-v", "{sandbox}:/sandbox:ro", "mcp-lab-filesystem"],
+  "args": ["run", "-i", "--rm", "-v", "{sandbox}:/sandbox:ro", "veilmcp-lab-filesystem"],
   "env": null,
   "cwd": null
 }

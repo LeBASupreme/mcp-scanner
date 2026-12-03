@@ -18,6 +18,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Lint
-        run: uvx ruff check src tests
+        run: uvx ruff check veilmcp tests
       - name: Test without the model
         run: uv run --no-project --with mcp==2.3.0 --with python-dotenv==1.2.4 --with pytest==9.2.0 pytest -q

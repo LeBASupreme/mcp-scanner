@@ -1,4 +1,4 @@
-# mcp-scanner
+# Veilmcp
 
 Scanner de sécurité pour serveurs MCP. Il signale, il ne bloque pas les appels.
 
@@ -16,23 +16,23 @@ uv pip install -r requirements.txt
 uv run python main.py
 ```
 
-Le scan live sur l'hôte exige Docker et l'image `mcp-lab-filesystem` (`lab/filesystem/Dockerfile`). Le serveur filesystem `2.4.0` ne voit que `sandbox/`, monté en lecture seule. Cette image tourne avec l'utilisateur `node`, pas root.
+Le scan live sur l'hôte exige Docker et l'image `veilmcp-lab-filesystem` (`lab/filesystem/Dockerfile`). Le serveur filesystem `2.4.0` ne voit que `sandbox/`, monté en lecture seule. Cette image tourne avec l'utilisateur `node`, pas root.
 
 ## Conteneur du scanner
 
-L'image `mcp-scanner` (`scanner/Dockerfile`) lance le scanner avec l'utilisateur `scanner`, uid 10001. Le processus n'est pas root. L'image n'a pas le client Docker, donc elle ne démarre pas le labo : le serveur filesystem reste un conteneur séparé.
+L'image `veilmcp` (`scanner/Dockerfile`) lance le scanner avec l'utilisateur `scanner`, uid 10001. Le processus n'est pas root. L'image n'a pas le client Docker, donc elle ne démarre pas le labo : le serveur filesystem reste un conteneur séparé.
 
 ```bash
-docker build -f scanner/Dockerfile -t mcp-scanner .
-docker run --rm --entrypoint python mcp-scanner -c "import os; print(os.geteuid())"
+docker build -f scanner/Dockerfile -t veilmcp .
+docker run --rm --entrypoint python veilmcp -c "import os; print(os.geteuid())"
 ```
 
 La commande affiche `10001`. Pour scanner une cible déjà démarrée, monte sa config en lecture seule :
 
 ```bash
-docker run --name mcp-scan --rm \
+docker run --name veilmcp-scan --rm \
   -v "$PWD/examples/everything-http.json:/config/target.json:ro" \
-  mcp-scanner --target /config/target.json --allow-private
+  veilmcp --target /config/target.json --allow-private
 ```
 
 `findings.json` est écrit dans `/app` du conteneur, par l'utilisateur `scanner`.

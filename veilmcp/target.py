@@ -154,7 +154,7 @@ def load_lab(sandbox: Path) -> StdioTarget:
 
 
 def is_lab(target: Target) -> bool:
-    return isinstance(target, StdioTarget) and "mcp-lab-filesystem" in target.args
+    return isinstance(target, StdioTarget) and "veilmcp-lab-filesystem" in target.args
 
 
 def public_view(target: Target) -> dict:

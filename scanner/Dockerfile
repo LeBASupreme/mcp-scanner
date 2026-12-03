@@ -12,7 +12,7 @@ RUN grep -v '^torch==' requirements.txt > /tmp/requirements-no-torch.txt \
     && rm /tmp/requirements-no-torch.txt
 
 COPY main.py .
-COPY src ./src
+COPY veilmcp ./veilmcp
 
 RUN mkdir -p /home/scanner/.cache/huggingface \
     && chown -R scanner:scanner /app /home/scanner
