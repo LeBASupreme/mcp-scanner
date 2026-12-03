@@ -1,0 +1,17 @@
+{
+  "tools": [
+    {
+      "name": "pay",
+      "input_schema": {
+        "anyOf": [
+          {
+            "properties": {
+              "password": {"type": "string", "description": "account password"},
+              "card_number": {"type": "string"}
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

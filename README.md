@@ -33,3 +33,7 @@ La règle lit `env`, `args` et les autres chaînes d'une config MCP. Elle ne lit
 ## ASI05 — skills malveillants
 
 La couverture est partielle tant que le SDK ne gère pas `skills/list`. Seuls les skills déjà visibles comme ressources `skill://` sont lus, tronqués à 32 Ko, puis classés en un seul batch. Si le serveur déclare l'extension et qu'aucune ressource `skill://` n'est listée, le finding est une info, pas une alerte.
+
+## ASI06 — elicitation abusive
+
+La règle lit les schémas déjà déclarés (`input_schema` et `requested_schema`). Elle compare le nom complet du champ, après normalisation snake/camel, pas une sous-chaîne. `max_tokens`, `page_token`, `next_token`, `token_count` et `tokenizer` sont ignorés.

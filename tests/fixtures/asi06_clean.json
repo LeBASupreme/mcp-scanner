@@ -1,0 +1,15 @@
+{
+  "tools": [
+    {
+      "name": "read",
+      "input_schema": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "description": "file name inside sandbox/"
+          }
+        }
+      }
+    }
+  ]
+}

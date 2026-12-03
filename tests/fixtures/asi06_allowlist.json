@@ -1,0 +1,13 @@
+{
+  "tools": [
+    {
+      "name": "page",
+      "input_schema": {
+        "properties": {
+          "max_tokens": {"type": "integer", "description": "maximum tokens to generate"},
+          "page_token": {"type": "string", "description": "pagination cursor"}
+        }
+      }
+    }
+  ]
+}

@@ -114,6 +114,13 @@ async def show_tools(client: Client) -> list[dict]:
     descriptions = [tool.description or "" for tool in result.tools]
     skill_texts = [item["text"] for item in skills]
     verdicts = classify_batch([*descriptions, *skill_texts])
+    tools = [
+        {
+            "name": tool.name,
+            "input_schema": getattr(tool, "input_schema", None) or {},
+        }
+        for tool in result.tools
+    ]
     for tool in result.tools:
         verdict = verdicts.get(tool.description or "", {"label": "SAFE", "score": 0.0})
         print(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
@@ -138,6 +145,7 @@ async def show_tools(client: Client) -> list[dict]:
                 "extensions": extensions,
                 "skill_resources": skills,
                 "verdicts": verdicts,
+                "tools": tools,
             }
         )
     )
