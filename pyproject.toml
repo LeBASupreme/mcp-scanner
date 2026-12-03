@@ -17,5 +17,8 @@ line-length = 120
 [tool.ruff.lint]
 select = ["E", "F", "I"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["veilmcp", "list_tools", "rules", "session", "target", "check_injection"]
+
 [tool.ruff.lint.per-file-ignores]
 "veilmcp/rules/__init__.py" = ["E402"]
