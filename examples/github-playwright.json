@@ -1,0 +1,8 @@
+{
+  "type": "stdio",
+  "name": "playwright",
+  "command": "npx",
+  "args": ["-y", "@playwright/mcp@0.0.86", "--headless", "--isolated"],
+  "env": null,
+  "cwd": null
+}

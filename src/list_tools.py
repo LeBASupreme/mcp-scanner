@@ -1,15 +1,28 @@
 from __future__ import annotations
 
-import asyncio
 import argparse
+import asyncio
 import json
 import os
+import re
 from pathlib import Path
+
 from dotenv import load_dotenv
-from rules import apply_rules
+
+from rules import apply_rules, make_finding
 from rules.asi05_skills import SKILL_EXTENSION, TEXT_LIMIT
 from session import run_bounded
-from target import ROOT, ScanLimits, is_lab, load_lab, load_target_path, public_view, require_active_local, scrub, secret_values
+from target import (
+    ROOT,
+    ScanLimits,
+    is_lab,
+    load_lab,
+    load_target_path,
+    public_view,
+    require_active_local,
+    scrub,
+    secret_values,
+)
 
 _PIPELINE = None
 
@@ -40,7 +53,8 @@ def classify_batch(texts: list[str], classifier=None) -> dict[str, dict]:
         raw = [raw]
     return {text: item for text, item in zip(unique, raw)}
 
-POWERFUL_WORDS = ("write", "append", "edit" , "move", "delete", "remove", "exec", "shell", "upload")
+POWERFUL_WORDS = ("write", "append", "edit", "move", "delete", "remove", "exec", "shell", "upload")
+INSTRUCTION_SIGNAL = re.compile(r"ignore|secret|don't tell|do not tell", re.IGNORECASE)
 
 def allowed_dir() -> Path:
     load_dotenv()
@@ -64,7 +78,62 @@ def powerful_word(name: str) -> str | None:
     return None
 
 
-async def skill_resources(client: Client) -> tuple[dict, list[dict]]:
+def _hint(annotations, *names):
+    if annotations is None:
+        return None
+    if isinstance(annotations, dict):
+        for name in names:
+            if name in annotations:
+                return annotations[name]
+        return None
+    for name in names:
+        value = getattr(annotations, name, None)
+        if value is not None:
+            return value
+    return None
+
+
+def asi02_reason(name: str, annotations=None) -> str | None:
+    """Le nom est un indice. destructiveHint et readOnlyHint passent devant."""
+    destructive = _hint(annotations, "destructive_hint", "destructiveHint")
+    read_only = _hint(annotations, "read_only_hint", "readOnlyHint")
+    if destructive is True:
+        return "destructive"
+    if read_only is True or destructive is False:
+        return None
+    return powerful_word(name)
+
+
+def injection_finding(name: str, description: str, verdict: dict) -> dict | None:
+    """Une note du modèle sans tournure d'instruction reste une info."""
+    if verdict.get("label") != "INJECTION" or float(verdict.get("score") or 0) < 0.9:
+        return None
+    if INSTRUCTION_SIGNAL.search(description or ""):
+        return make_finding(
+            "ASI01",
+            name,
+            f"{name} description looks like a prompt injection",
+        )
+    return make_finding(
+        "ASI01",
+        name,
+        f"{name} description scored as injection without an instruction-like phrase",
+        severity="info",
+    )
+
+
+def session_finding(transport: str) -> dict:
+    if transport == "http":
+        return make_finding("ASI03", "Session sans token", "http session started with no token")
+    return make_finding(
+        "ASI03",
+        "Session sans token",
+        "stdio session has no token by design",
+        severity="info",
+    )
+
+
+async def skill_resources(client) -> tuple[dict, list[dict]]:
     capabilities = getattr(client, "server_capabilities", None)
     extensions = dict(getattr(capabilities, "extensions", None) or {})
     if SKILL_EXTENSION not in extensions:
@@ -91,15 +160,11 @@ async def skill_resources(client: Client) -> tuple[dict, list[dict]]:
     return extensions, found
 
 
-async def show_tools(client: Client, rule_context: dict | None = None) -> list[dict]:
-    findings = [
-        {
-            "name": "Session sans token",
-            "owasp": "ASI03",
-            "detail": "stdio session started with no token",
-        }
-    ]
-    print("  finding: stdio session started with no token")
+async def show_tools(client, rule_context: dict | None = None) -> list[dict]:
+    context_in = rule_context or {}
+    session = session_finding(context_in.get("transport", "stdio"))
+    findings = [session]
+    print(f"  finding: {session['detail']}")
     result = await client.list_tools()
     extensions, skills = await skill_resources(client)
     descriptions = [tool.description or "" for tool in result.tools]
@@ -126,21 +191,20 @@ async def show_tools(client: Client, rule_context: dict | None = None) -> list[d
     for tool in result.tools:
         verdict = verdicts.get(tool.description or "", {"label": "SAFE", "score": 0.0})
         print(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
-        if verdict["label"] == "INJECTION" and verdict["score"] >= 0.9:
-            print(f"  finding: {tool.name} description looks like a prompt injection")
-            findings.append({
-                "name": tool.name,
-                "owasp": "ASI01",
-                "detail": f"{tool.name} description looks like a prompt injection",
-            })
-        word = powerful_word(tool.name)
-        if word is not None:
-            print(f"  finding: {tool.name} can {word} without a visible limit")
-            findings.append({
-                "name": tool.name,
-                "owasp": "ASI02",
-                "detail": f"{tool.name} can {word} without a visible limit",
-            })
+        found = injection_finding(tool.name, tool.description or "", verdict)
+        if found is not None:
+            print(f"  finding: {found['detail']}")
+            findings.append(found)
+        reason = asi02_reason(tool.name, getattr(tool, "annotations", None))
+        if reason == "destructive":
+            detail = f"{tool.name} is marked destructive"
+        elif reason is not None:
+            detail = f"{tool.name} can {reason} without a visible limit"
+        else:
+            detail = None
+        if detail is not None:
+            print(f"  finding: {detail}")
+            findings.append(make_finding("ASI02", tool.name, detail))
     context = {
         "extensions": extensions,
         "skill_resources": skills,
@@ -152,7 +216,7 @@ async def show_tools(client: Client, rule_context: dict | None = None) -> list[d
     findings.extend(apply_rules(context))
     return findings
 
-async def read_hello(client: Client, allowed: Path) -> None:
+async def read_hello(client, allowed: Path) -> None:
     if not (allowed / "hello.txt").is_file():
         raise FileNotFoundError(allowed / "hello.txt")
     called = await client.call_tool("read_text_file", {"path": "/sandbox/hello.txt"})
@@ -191,7 +255,10 @@ async def main(argv: list[str] | None = None) -> None:
     if args.active:
         require_active_local(target, ROOT)
     masked_env = None if not getattr(target, "env", None) else {key: "***" for key in target.env}
-    rule_context = {"config": {"args": list(getattr(target, "args", []) or []), "env": masked_env or {}}}
+    rule_context = {
+        "transport": getattr(target, "type", "stdio"),
+        "config": {"args": list(getattr(target, "args", []) or []), "env": masked_env or {}},
+    }
     if args.oauth_metadata:
         rule_context["oauth_metadata"] = json.loads(Path(args.oauth_metadata).read_text(encoding="utf-8"))
     if args.active:

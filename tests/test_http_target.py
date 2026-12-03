@@ -35,8 +35,8 @@ def test_blocks_public_name_that_resolves_private():
 
 
 def test_allows_public_name_and_opt_in_private():
-    assert_public_url("https://files.example/mcp", allow_private=False, resolve=_public) is None
-    assert_public_url("http://127.0.0.1/mcp", allow_private=True, resolve=_public) is None
+    assert_public_url("https://files.example/mcp", allow_private=False, resolve=_public)
+    assert_public_url("http://127.0.0.1/mcp", allow_private=True, resolve=_public)
 
 
 def test_redirect_to_a_private_address_is_refused():

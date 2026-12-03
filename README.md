@@ -43,7 +43,9 @@ docker run --name mcp-scan --rm \
 uv run pytest
 ```
 
-Les tests n'utilisent pas le modèle de détection.
+Les tests n'utilisent pas le modèle de détection. GitHub Actions lance `ruff` puis `pytest` sur chaque push de `master` et chaque pull request, sans installer le modèle.
+
+Une session stdio sans token est une info : ce transport n'a pas de token. La même absence sur HTTP reste une alerte. Une description notée injection ne devient une alerte que si elle contient aussi `ignore`, `secret` ou `don't tell`. Sinon c'est une info. Pour les outils puissants, `destructiveHint` et `readOnlyHint` passent devant le nom.
 
 ## ASI04 — identifiants exposés
 

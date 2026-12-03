@@ -1,0 +1,8 @@
+{
+  "type": "stdio",
+  "name": "github-filesystem",
+  "command": "npx",
+  "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.0", "/tmp/mcp-scan-sandbox"],
+  "env": null,
+  "cwd": null
+}

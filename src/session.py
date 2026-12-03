@@ -22,12 +22,12 @@ def scan_error(reason: str) -> dict:
 
 def _sdk_http_client(target: HttpTarget, limits: ScanLimits, allow_private: bool, resolve):
     """Le client Streamable HTTP du SDK. Le symbole réel est streamable_http_client."""
-    import httpx2
     from contextlib import asynccontextmanager
+    from urllib.parse import urljoin
 
+    import httpx2
     from mcp import Client
     from mcp.client.streamable_http import streamable_http_client
-    from urllib.parse import urljoin
 
     async def reject_private_redirect(response):
         status = getattr(response, "status_code", 0)
@@ -78,7 +78,14 @@ def open_client(target: Target, limits: ScanLimits, *, allow_private: bool = Fal
     return Client(stdio_client(params), read_timeout_seconds=limits.request)
 
 
-async def run_bounded(target: Target, limits: ScanLimits, body, *, allow_private: bool = False, resolve=None) -> list[dict]:
+async def run_bounded(
+    target: Target,
+    limits: ScanLimits,
+    body,
+    *,
+    allow_private: bool = False,
+    resolve=None,
+) -> list[dict]:
     """Lance le scan. Un dépassement de délai écrit scan_error au lieu de crasher."""
     secrets = secret_values(target)
     stack = AsyncExitStack()

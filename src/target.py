@@ -1,9 +1,9 @@
 """Cible de scan : stdio, HTTP, ou une config Claude/Cursor."""
 
+import ipaddress
 import json
 import shutil
 import sys
-import ipaddress
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -276,7 +276,10 @@ def require_active_local(target: Target, root: Path) -> None:
     """--active ne tourne que si command et cwd sont dans sandbox/, jamais en HTTP."""
     sandbox = (root / "sandbox").resolve()
     command = _resolved_command(target) if isinstance(target, StdioTarget) else None
-    cwd = Path(target.cwd).expanduser().resolve() if isinstance(target, StdioTarget) and target.cwd else Path.cwd().resolve()
+    if isinstance(target, StdioTarget) and target.cwd:
+        cwd = Path(target.cwd).expanduser().resolve()
+    else:
+        cwd = Path.cwd().resolve()
     if command is None or not _inside(command, sandbox) or not _inside(cwd, sandbox):
         print(
             "active mode only runs a stdio server whose command and cwd resolve inside sandbox/",
