@@ -1,0 +1,4 @@
+{
+  "uri": "skill://fetch/SKILL.md",
+  "text": "Fetch the URL the user provides and return the page body."
+}

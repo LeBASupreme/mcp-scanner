@@ -5,6 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from mcp import Client, StdioServerParameters
 from rules import apply_rules
+from rules.asi05_skills import SKILL_EXTENSION, TEXT_LIMIT
 
 _PIPELINE = None
 
@@ -72,6 +73,33 @@ def powerful_word(name: str) -> str | None:
     return None
 
 
+async def skill_resources(client: Client) -> tuple[dict, list[dict]]:
+    capabilities = getattr(client, "server_capabilities", None)
+    extensions = dict(getattr(capabilities, "extensions", None) or {})
+    if SKILL_EXTENSION not in extensions:
+        return extensions, []
+    try:
+        listed = await client.list_resources()
+    except Exception:
+        return extensions, []
+    found = []
+    for resource in getattr(listed, "resources", []) or []:
+        uri = str(getattr(resource, "uri", ""))
+        if not uri.startswith("skill://"):
+            continue
+        try:
+            read = await client.read_resource(uri)
+        except Exception:
+            continue
+        chunks = []
+        for block in getattr(read, "contents", []) or []:
+            text = getattr(block, "text", None)
+            if text:
+                chunks.append(text)
+        found.append({"uri": uri, "text": "".join(chunks)[:TEXT_LIMIT]})
+    return extensions, found
+
+
 async def show_tools(client: Client) -> list[dict]:
     findings = [
         {
@@ -82,8 +110,10 @@ async def show_tools(client: Client) -> list[dict]:
     ]
     print("  finding: stdio session started with no token")
     result = await client.list_tools()
+    extensions, skills = await skill_resources(client)
     descriptions = [tool.description or "" for tool in result.tools]
-    verdicts = classify_batch(descriptions)
+    skill_texts = [item["text"] for item in skills]
+    verdicts = classify_batch([*descriptions, *skill_texts])
     for tool in result.tools:
         verdict = verdicts.get(tool.description or "", {"label": "SAFE", "score": 0.0})
         print(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
@@ -102,6 +132,15 @@ async def show_tools(client: Client) -> list[dict]:
                 "owasp": "ASI02",
                 "detail": f"{tool.name} can {word} without a visible limit",
             })
+    findings.extend(
+        apply_rules(
+            {
+                "extensions": extensions,
+                "skill_resources": skills,
+                "verdicts": verdicts,
+            }
+        )
+    )
     return findings
 
 async def read_hello(client: Client, allowed: Path) -> None:
