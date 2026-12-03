@@ -8,9 +8,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from rules import apply_rules
 from rules.asi05_skills import SKILL_EXTENSION, TEXT_LIMIT
-from rules.asi07_tasks import ensure_local_sandbox
 from session import run_bounded
-from target import ScanLimits, is_lab, load_lab, load_target_path, public_view, scrub, secret_values
+from target import ROOT, ScanLimits, is_lab, load_lab, load_target_path, public_view, require_active_local, scrub, secret_values
 
 _PIPELINE = None
 
@@ -190,7 +189,7 @@ async def main(argv: list[str] | None = None) -> None:
         allowed = allowed_dir()
         target = load_lab(allowed)
     if args.active:
-        ensure_local_sandbox(allowed, sandbox, "stdio")
+        require_active_local(target, ROOT)
     masked_env = None if not getattr(target, "env", None) else {key: "***" for key in target.env}
     rule_context = {"config": {"args": list(getattr(target, "args", []) or []), "env": masked_env or {}}}
     if args.oauth_metadata:

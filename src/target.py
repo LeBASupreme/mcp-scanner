@@ -1,6 +1,7 @@
 """Cible de scan : stdio, HTTP, ou une config Claude/Cursor."""
 
 import json
+import shutil
 import sys
 import ipaddress
 from dataclasses import dataclass
@@ -249,4 +250,37 @@ def assert_public_url(url: str, *, allow_private: bool = False, resolve=None) ->
     addresses = (resolve or _resolve_default)(host)
     if not addresses or any(_is_private_ip(address) for address in addresses):
         raise PrivateTargetError("refusing a private or local address")
+
+
+def _inside(path: Path, sandbox: Path) -> bool:
+    try:
+        path.resolve().relative_to(sandbox)
+    except ValueError:
+        return False
+    return True
+
+
+def _resolved_command(target: StdioTarget) -> Path:
+    raw = Path(target.command)
+    base = Path(target.cwd).expanduser() if target.cwd else Path.cwd()
+    candidate = raw if raw.is_absolute() else base / raw
+    if raw.is_absolute() or candidate.exists():
+        return candidate.resolve()
+    found = shutil.which(target.command)
+    if found:
+        return Path(found).resolve()
+    return candidate.resolve()
+
+
+def require_active_local(target: Target, root: Path) -> None:
+    """--active ne tourne que si command et cwd sont dans sandbox/, jamais en HTTP."""
+    sandbox = (root / "sandbox").resolve()
+    command = _resolved_command(target) if isinstance(target, StdioTarget) else None
+    cwd = Path(target.cwd).expanduser().resolve() if isinstance(target, StdioTarget) and target.cwd else Path.cwd().resolve()
+    if command is None or not _inside(command, sandbox) or not _inside(cwd, sandbox):
+        print(
+            "active mode only runs a stdio server whose command and cwd resolve inside sandbox/",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
