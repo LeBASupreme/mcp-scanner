@@ -1,0 +1,8 @@
+{
+  "type": "stdio",
+  "name": "lab",
+  "command": "docker",
+  "args": ["run", "-i", "--rm", "-v", "{sandbox}:/sandbox:ro", "mcp-lab-filesystem"],
+  "env": null,
+  "cwd": null
+}

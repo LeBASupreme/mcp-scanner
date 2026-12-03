@@ -1,13 +1,16 @@
+from __future__ import annotations
+
 import asyncio
 import argparse
 import json
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-from mcp import Client, StdioServerParameters
 from rules import apply_rules
 from rules.asi05_skills import SKILL_EXTENSION, TEXT_LIMIT
 from rules.asi07_tasks import ensure_local_sandbox
+from session import run_bounded
+from target import ScanLimits, is_lab, load_lab, load_target_path, public_view, scrub, secret_values
 
 _PIPELINE = None
 
@@ -53,19 +56,6 @@ def allowed_dir() -> Path:
         raise ValueError("MCP_ALLOWED_DIR is not the project sandbox directory")
     return path
 
-
-def server_params(allowed: Path) -> StdioServerParameters:
-    return StdioServerParameters(
-        command="docker",
-        args=[
-            "run",
-            "-i",
-            "--rm",
-            "-v",
-            f"{allowed}:/sandbox:ro",
-            "mcp-lab-filesystem",
-        ],
-    )
 
 def powerful_word(name: str) -> str | None:
     lowered = name.lower()
@@ -173,9 +163,10 @@ async def read_hello(client: Client, allowed: Path) -> None:
         if text is not None:
             print(text)
 
-def write_findings(findings: list[dict]) -> None:
+def write_report(target_view: dict, findings: list[dict]) -> None:
     path = Path(__file__).resolve().parent.parent / "findings.json"
-    path.write_text(json.dumps(findings, ensure_ascii=False, indent=2), encoding="utf-8")
+    payload = {"target": target_view, "findings": findings}
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"findings written to {path}")
 
 
@@ -183,13 +174,24 @@ async def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--active", action="store_true")
     parser.add_argument("--oauth-metadata")
+    parser.add_argument("--target", help="JSON config path, or - for stdin")
+    parser.add_argument("--server", help="name inside mcpServers")
+    parser.add_argument("--startup-timeout", type=float, default=20)
+    parser.add_argument("--request-timeout", type=float, default=30)
+    parser.add_argument("--scan-timeout", type=float, default=120)
     args = parser.parse_args(argv)
-    allowed = allowed_dir()
+    limits = ScanLimits(args.startup_timeout, args.request_timeout, args.scan_timeout)
     sandbox = (Path(__file__).resolve().parent.parent / "sandbox").resolve()
+    if args.target:
+        target = load_target_path(args.target, args.server)
+        allowed = sandbox
+    else:
+        allowed = allowed_dir()
+        target = load_lab(allowed)
     if args.active:
         ensure_local_sandbox(allowed, sandbox, "stdio")
-    params = server_params(allowed)
-    rule_context = {"config": {"args": list(params.args), "env": {}}}
+    masked_env = None if not getattr(target, "env", None) else {key: "***" for key in target.env}
+    rule_context = {"config": {"args": list(getattr(target, "args", []) or []), "env": masked_env or {}}}
     if args.oauth_metadata:
         rule_context["oauth_metadata"] = json.loads(Path(args.oauth_metadata).read_text(encoding="utf-8"))
     if args.active:
@@ -202,10 +204,23 @@ async def main(argv: list[str] | None = None) -> None:
                 "driver": None,
             }
         )
-    async with Client(params) as client:
+    view = public_view(target)
+    secrets = secret_values(target)
+
+    async def body(client):
         findings = await show_tools(client, rule_context)
-        await read_hello(client, allowed)
-        write_findings(findings)
+        if is_lab(target):
+            await read_hello(client, allowed)
+        return findings
+
+    try:
+        findings = await run_bounded(target, limits, body)
+    except Exception as exc:
+        print(scrub(str(exc), secrets))
+        raise
+    for finding in findings:
+        finding["detail"] = scrub(finding.get("detail", ""), secrets)
+    write_report(view, findings)
 
 
 if __name__ == "__main__":

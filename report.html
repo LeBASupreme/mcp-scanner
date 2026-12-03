@@ -24,7 +24,8 @@
   <script>
     fetch("findings.json")
       .then((response) => response.json())
-      .then((findings) => {
+      .then((payload) => {
+        const findings = Array.isArray(payload) ? payload : payload.findings;
         const alerts = findings.filter((item) => item.severity !== "info");
         const infos = findings.filter((item) => item.severity === "info");
         const card = (item) => `
