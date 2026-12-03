@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 from mcp import Client, StdioServerParameters
+from rules import apply_rules
 
 _PIPELINE = None
 
@@ -121,9 +122,11 @@ def write_findings(findings: list[dict]) -> None:
 
 async def main() -> None:
     allowed = allowed_dir()
-    async with Client(server_params(allowed)) as client:
+    params = server_params(allowed)
+    async with Client(params) as client:
         findings = await show_tools(client)
         await read_hello(client, allowed)
+        findings.extend(apply_rules({"config": {"args": list(params.args), "env": {}}}))
         write_findings(findings)
 
 

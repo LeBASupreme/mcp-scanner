@@ -1,0 +1,6 @@
+{
+  "env": {
+    "MCP_ALLOWED_DIR": "sandbox"
+  },
+  "args": ["sandbox/hello.txt", "notes/readme.md"]
+}

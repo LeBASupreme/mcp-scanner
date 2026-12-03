@@ -1,0 +1,15 @@
+{
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-ant-aaaaaaaaaaaaaaaaaaaa",
+    "OPENAI_API_KEY": "sk-bbbbbbbbbbbbbbbbbbbb",
+    "OPENAI_PROJECT_KEY": "sk-proj-cccccccccccccccccccc",
+    "STRIPE_LIVE": "sk_live_dddddddddddddddd",
+    "STRIPE_TEST": "sk_test_eeeeeeeeeeeeeeee",
+    "GITHUB_PAT": "github_pat_ffffffffffffffffffffffffffffff",
+    "GITHUB_TOKEN": "ghp_gggggggggggggggggggggggggggggg",
+    "AWS_ACCESS_KEY_ID": "AKIAHHHHHHHHHHHHHHHH",
+    "SLACK_TOKEN": "xoxb-iiiiiiiiii",
+    "PRIVATE_KEY": "-----BEGIN PRIVATE KEY-----\nNOT-THE-KEY-BODY\n-----END PRIVATE KEY-----"
+  },
+  "args": ["--token", "sk-ant-aaaaaaaaaaaaaaaaaaaa"]
+}

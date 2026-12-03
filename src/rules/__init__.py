@@ -18,3 +18,15 @@ def is_alert(finding: dict) -> bool:
     if severity is None:
         return True
     return severity in ALERT_SEVERITIES
+
+
+from rules.asi04_secrets import run as run_asi04
+
+RULES = [run_asi04]
+
+
+def apply_rules(context: dict) -> list[dict]:
+    findings = []
+    for rule in RULES:
+        findings.extend(rule(context))
+    return findings

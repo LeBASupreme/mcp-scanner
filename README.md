@@ -25,3 +25,7 @@ uv run pytest
 ```
 
 Les tests n'utilisent pas le modèle de détection.
+
+## ASI04 — identifiants exposés
+
+La règle lit `env`, `args` et les autres chaînes d'une config MCP. Elle ne lit pas l'environnement du poste. Le détail donne le type de clé, l'emplacement (`env.NOM` ou `args[i]`) et les 4 premiers caractères. Une clé `sk-ant-` est classée Anthropic, pas OpenAI. `sk-learn` ne déclenche rien.
