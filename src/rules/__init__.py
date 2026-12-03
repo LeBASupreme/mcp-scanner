@@ -1,0 +1,20 @@
+"""Registre des règles et format unique des findings."""
+
+RULES: list = []
+
+ALERT_SEVERITIES = ("high", "medium", "low")
+
+
+def make_finding(owasp: str, name: str, detail: str, severity: str | None = None) -> dict:
+    finding = {"name": name, "owasp": owasp, "detail": detail}
+    if severity is not None:
+        finding["severity"] = severity
+    return finding
+
+
+def is_alert(finding: dict) -> bool:
+    """Un finding sans severity compte comme une alerte. info n'en est pas une."""
+    severity = finding.get("severity")
+    if severity is None:
+        return True
+    return severity in ALERT_SEVERITIES

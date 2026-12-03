@@ -31,4 +31,4 @@ def test_allowed_dir_rejects_home(monkeypatch):
 def test_allowed_dir_accepts_sandbox(monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.setenv("MCP_ALLOWED_DIR", "sandbox")
-    assert allowed_dir() == (ROOT / " ").resolve()
+    assert allowed_dir() == (ROOT / "sandbox").resolve()
