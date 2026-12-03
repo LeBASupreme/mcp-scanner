@@ -1,4 +1,5 @@
 import asyncio
+import argparse
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ from dotenv import load_dotenv
 from mcp import Client, StdioServerParameters
 from rules import apply_rules
 from rules.asi05_skills import SKILL_EXTENSION, TEXT_LIMIT
+from rules.asi07_tasks import ensure_local_sandbox
 
 _PIPELINE = None
 
@@ -100,7 +102,7 @@ async def skill_resources(client: Client) -> tuple[dict, list[dict]]:
     return extensions, found
 
 
-async def show_tools(client: Client) -> list[dict]:
+async def show_tools(client: Client, rule_context: dict | None = None) -> list[dict]:
     findings = [
         {
             "name": "Session sans token",
@@ -118,9 +120,20 @@ async def show_tools(client: Client) -> list[dict]:
         {
             "name": tool.name,
             "input_schema": getattr(tool, "input_schema", None) or {},
+            "task_support": getattr(getattr(tool, "execution", None), "task_support", None),
         }
         for tool in result.tools
     ]
+    tasks = getattr(getattr(client, "server_capabilities", None), "tasks", None)
+    tasks_capability = None
+    if tasks is not None:
+        tasks_capability = {}
+        if getattr(tasks, "list", None) is not None:
+            tasks_capability["list"] = {}
+        if getattr(tasks, "cancel", None) is not None:
+            tasks_capability["cancel"] = {}
+        if getattr(tasks, "requests", None) is not None:
+            tasks_capability["requests"] = {}
     for tool in result.tools:
         verdict = verdicts.get(tool.description or "", {"label": "SAFE", "score": 0.0})
         print(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
@@ -139,16 +152,15 @@ async def show_tools(client: Client) -> list[dict]:
                 "owasp": "ASI02",
                 "detail": f"{tool.name} can {word} without a visible limit",
             })
-    findings.extend(
-        apply_rules(
-            {
-                "extensions": extensions,
-                "skill_resources": skills,
-                "verdicts": verdicts,
-                "tools": tools,
-            }
-        )
-    )
+    context = {
+        "extensions": extensions,
+        "skill_resources": skills,
+        "verdicts": verdicts,
+        "tools": tools,
+        "tasks_capability": tasks_capability,
+    }
+    context.update(rule_context or {})
+    findings.extend(apply_rules(context))
     return findings
 
 async def read_hello(client: Client, allowed: Path) -> None:
@@ -167,13 +179,29 @@ def write_findings(findings: list[dict]) -> None:
     print(f"findings written to {path}")
 
 
-async def main() -> None:
+async def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--active", action="store_true")
+    args = parser.parse_args(argv)
     allowed = allowed_dir()
+    sandbox = (Path(__file__).resolve().parent.parent / "sandbox").resolve()
+    if args.active:
+        ensure_local_sandbox(allowed, sandbox, "stdio")
     params = server_params(allowed)
+    rule_context = {"config": {"args": list(params.args), "env": {}}}
+    if args.active:
+        rule_context.update(
+            {
+                "active": True,
+                "allowed_dir": allowed,
+                "sandbox_dir": sandbox,
+                "target": "stdio",
+                "driver": None,
+            }
+        )
     async with Client(params) as client:
-        findings = await show_tools(client)
+        findings = await show_tools(client, rule_context)
         await read_hello(client, allowed)
-        findings.extend(apply_rules({"config": {"args": list(params.args), "env": {}}}))
         write_findings(findings)
 
 

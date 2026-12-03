@@ -1,0 +1,5 @@
+{
+  "tasks_capability": {"list": {}, "cancel": {}, "requests": {"tools": {"call": {}}}},
+  "tools": [{"name": "read", "task_support": "optional"}],
+  "task_descriptors": [{"name": "read", "ttl": 60000}]
+}

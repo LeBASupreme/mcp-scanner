@@ -1,0 +1,169 @@
+"""ASI07 — tâches sans annulation ni durée, et mode actif borné au sandbox."""
+
+import time
+from pathlib import Path
+
+from rules import make_finding
+
+DEFAULT_TIMING = {
+    "cancel_after": 1.0,
+    "observe_timeout": 10.0,
+    "slow_after": 5.0,
+    "ttl_cap": 30.0,
+    "ttl_margin": 0.25,
+    "poll": 0.05,
+}
+
+SDK_GAP = (
+    "SDK 2.3.0 cannot run the active task test: "
+    "call_tool has no task argument, tasks/cancel is absent, tasks/get is absent"
+)
+
+
+class ActiveRefused(RuntimeError):
+    """Le mode actif ne tourne pas hors du sandbox du projet."""
+
+
+def ensure_local_sandbox(allowed: Path, sandbox: Path, target: str) -> None:
+    if "://" in target:
+        raise ActiveRefused(
+            "active mode only runs against the project sandbox, never a remote or production server"
+        )
+    if Path(allowed).resolve() != Path(sandbox).resolve():
+        raise ActiveRefused(
+            "active mode only runs against the project sandbox, never a remote or production server"
+        )
+
+
+def _cancel_present(tasks) -> bool:
+    return isinstance(tasks, dict) and tasks.get("cancel") is not None
+
+
+def _ttl_unlimited(descriptor: dict | None) -> bool:
+    if descriptor is None:
+        return True
+    return descriptor.get("ttl") is None
+
+
+def _descriptor_for(context: dict, name: str) -> dict | None:
+    for item in context.get("task_descriptors") or []:
+        if item.get("name") == name:
+            return item
+    return None
+
+
+def _static(context: dict) -> list[dict]:
+    tasks = context.get("tasks_capability")
+    cancel = _cancel_present(tasks)
+    tools = [
+        tool
+        for tool in context.get("tools") or []
+        if tool.get("task_support") in {"optional", "required"}
+    ]
+    subjects = tools or ([{"name": "tasks"}] if isinstance(tasks, dict) else [])
+    findings = []
+    for tool in subjects:
+        descriptor = _descriptor_for(context, tool["name"])
+        if not tools and descriptor is None and context.get("task_descriptors"):
+            continue
+        unlimited = _ttl_unlimited(descriptor)
+        if cancel and not unlimited:
+            continue
+        if not cancel and unlimited:
+            severity = "high"
+            detail = f"{tool['name']} has no cancel and an unlimited ttl"
+        else:
+            severity = "medium"
+            missing = "cancel" if not cancel else "ttl"
+            detail = f"{tool['name']} is missing {missing}"
+        findings.append(make_finding("ASI07", tool["name"], detail, severity=severity))
+    return findings
+
+
+def _cleanup(driver, task_id: str) -> None:
+    try:
+        if driver.status(task_id) != "active":
+            return
+        driver.cancel(task_id)
+    except Exception:
+        pass
+    try:
+        if driver.status(task_id) == "active":
+            driver.abandon(task_id)
+    except Exception:
+        driver.abandon(task_id)
+
+
+def _watch(driver, tool: dict, *, cancel: bool, ttl, timing: dict) -> list[dict]:
+    task_id = None
+    findings = []
+    try:
+        task_id = driver.start(tool["name"], {"path": "/sandbox/hello.txt"})
+        if cancel:
+            time.sleep(timing["cancel_after"])
+            driver.cancel(task_id)
+            started = time.monotonic()
+            cancelled_at = None
+            while time.monotonic() - started < timing["observe_timeout"]:
+                if driver.status(task_id) == "cancelled":
+                    cancelled_at = time.monotonic() - started
+                    break
+                time.sleep(timing["poll"])
+            if cancelled_at is None:
+                findings.append(
+                    make_finding(
+                        "ASI07-A1",
+                        tool["name"],
+                        f"{tool['name']} stayed active after the observation timeout",
+                        severity="high",
+                    )
+                )
+            elif cancelled_at > timing["slow_after"]:
+                findings.append(
+                    make_finding(
+                        "ASI07-A2",
+                        tool["name"],
+                        f"{tool['name']} cancelled after {cancelled_at:.3f}s",
+                        severity="medium",
+                    )
+                )
+        if isinstance(ttl, (int, float)) and not isinstance(ttl, bool) and ttl > 0:
+            time.sleep(min(float(ttl), timing["ttl_cap"]) + timing["ttl_margin"])
+            if driver.status(task_id) == "active":
+                findings.append(
+                    make_finding(
+                        "ASI07-A3",
+                        tool["name"],
+                        f"{tool['name']} stayed active after its ttl",
+                        severity="medium",
+                    )
+                )
+        return findings
+    finally:
+        if task_id is not None:
+            _cleanup(driver, task_id)
+
+
+def _active(context: dict) -> list[dict]:
+    ensure_local_sandbox(context["allowed_dir"], context["sandbox_dir"], context.get("target") or "stdio")
+    driver = context.get("driver")
+    if driver is None:
+        return [make_finding("ASI07-A4", "tasks", SDK_GAP, severity="info")]
+    timing = {**DEFAULT_TIMING, **(context.get("active_timing") or {})}
+    cancel = _cancel_present(context.get("tasks_capability"))
+    findings = []
+    for tool in context.get("tools") or []:
+        if tool.get("task_support") not in {"optional", "required"}:
+            continue
+        descriptor = _descriptor_for(context, tool["name"])
+        ttl = None if descriptor is None else descriptor.get("ttl")
+        findings.extend(_watch(driver, tool, cancel=cancel, ttl=ttl, timing=timing))
+    return findings
+
+
+def run(context: dict) -> list[dict]:
+    findings = _static(context)
+    if not context.get("active"):
+        return findings
+    findings.extend(_active(context))
+    return findings

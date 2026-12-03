@@ -23,8 +23,9 @@ def is_alert(finding: dict) -> bool:
 from rules.asi04_secrets import run as run_asi04
 from rules.asi05_skills import TEXT_LIMIT, run as run_asi05
 from rules.asi06_elicitation import run as run_asi06
+from rules.asi07_tasks import run as run_asi07
 
-RULES = [run_asi04, run_asi05, run_asi06]
+RULES = [run_asi04, run_asi05, run_asi06, run_asi07]
 
 
 def apply_rules(context: dict) -> list[dict]:

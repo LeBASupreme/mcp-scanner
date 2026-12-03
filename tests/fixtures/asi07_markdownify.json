@@ -1,0 +1,15 @@
+{
+  "tasks_capability": {"list": {}},
+  "tools": [
+    {
+      "name": "convert",
+      "task_support": "required",
+      "input_schema": {
+        "properties": {
+          "path": {"type": "string", "description": "path inside the working directory"}
+        }
+      }
+    }
+  ],
+  "task_descriptors": [{"name": "convert", "ttl": null}]
+}

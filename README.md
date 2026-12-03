@@ -37,3 +37,13 @@ La couverture est partielle tant que le SDK ne gère pas `skills/list`. Seuls le
 ## ASI06 — elicitation abusive
 
 La règle lit les schémas déjà déclarés (`input_schema` et `requested_schema`). Elle compare le nom complet du champ, après normalisation snake/camel, pas une sous-chaîne. `max_tokens`, `page_token`, `next_token`, `token_count` et `tokenizer` sont ignorés.
+
+## ASI07 — tasks
+
+La règle statique signale un outil `optional` ou `required`, ou une capacité `tasks`, quand `cancel` manque ou quand `ttl` est nul ou absent. Les deux ensemble donnent une sévérité `high`, un seul des deux donne `medium`.
+
+`--active` est désactivé par défaut et ne s'utilise que dans un environnement isolé. Il refuse de démarrer si le dossier n'est pas le `sandbox/` du projet, ou si la cible est une URL. Avec le SDK 2.3.0, ce mode ne produit que `ASI07-A4` (info) sur un vrai serveur : `call_tool` n'a pas d'argument de tâche, et `tasks/cancel` et `tasks/get` sont absents.
+
+```bash
+uv run python main.py --active
+```
