@@ -2,8 +2,10 @@
 
 import json
 import sys
+import ipaddress
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 LAB_CONFIG = ROOT / "examples" / "lab-filesystem.json"
@@ -188,3 +190,63 @@ def scrub(text: str, secrets: list[str]) -> str:
     for secret in secrets:
         text = text.replace(secret, "***")
     return text
+
+
+class PrivateTargetError(ValueError):
+    """L'URL vise une adresse locale, privée, ou une métadonnée cloud."""
+
+
+_PRIVATE_NETS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("fc00::/7"),
+)
+
+
+def _as_ip(value: str):
+    try:
+        ip = ipaddress.ip_address(value)
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        return ip.ipv4_mapped
+    return ip
+
+
+def _is_private_ip(value: str) -> bool:
+    ip = _as_ip(value)
+    if ip is None:
+        return False
+    if ip == ipaddress.ip_address("::1"):
+        return True
+    return any(ip in network for network in _PRIVATE_NETS)
+
+
+def _resolve_default(host: str) -> list[str]:
+    import socket
+
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror as exc:
+        raise PrivateTargetError("DNS lookup failed") from exc
+    return [item[4][0] for item in infos]
+
+
+def assert_public_url(url: str, *, allow_private: bool = False, resolve=None) -> None:
+    parsed = urlparse(url)
+    host = parsed.hostname
+    if parsed.scheme not in {"http", "https"} or not host:
+        raise PrivateTargetError("URL scheme must be http or https")
+    if allow_private:
+        return
+    if host.lower().rstrip(".") == "localhost" or _is_private_ip(host):
+        raise PrivateTargetError("refusing a private or local address")
+    if _as_ip(host) is not None:
+        return
+    addresses = (resolve or _resolve_default)(host)
+    if not addresses or any(_is_private_ip(address) for address in addresses):
+        raise PrivateTargetError("refusing a private or local address")
+

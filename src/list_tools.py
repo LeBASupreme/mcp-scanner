@@ -179,6 +179,7 @@ async def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--startup-timeout", type=float, default=20)
     parser.add_argument("--request-timeout", type=float, default=30)
     parser.add_argument("--scan-timeout", type=float, default=120)
+    parser.add_argument("--allow-private", action="store_true")
     args = parser.parse_args(argv)
     limits = ScanLimits(args.startup_timeout, args.request_timeout, args.scan_timeout)
     sandbox = (Path(__file__).resolve().parent.parent / "sandbox").resolve()
@@ -214,7 +215,7 @@ async def main(argv: list[str] | None = None) -> None:
         return findings
 
     try:
-        findings = await run_bounded(target, limits, body)
+        findings = await run_bounded(target, limits, body, allow_private=args.allow_private)
     except Exception as exc:
         print(scrub(str(exc), secrets))
         raise
