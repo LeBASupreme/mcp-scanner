@@ -6,6 +6,7 @@ from contextlib import AsyncExitStack
 from rules import make_finding
 from target import (
     HttpTarget,
+    PrivateTargetError,
     ScanLimits,
     StdioTarget,
     Target,
@@ -134,12 +135,12 @@ async def run_bounded(
             )
             client = await asyncio.wait_for(stack.enter_async_context(client_context), limits.startup)
         except TimeoutError:
-            return [scan_error(f"server startup exceeded {limits.startup:.0f}s")]
+            return [scan_error(f"server startup exceeded {limits.startup:g}s")]
         try:
             return await asyncio.wait_for(body(client), limits.scan)
         except TimeoutError:
-            return [scan_error(f"scan exceeded {limits.scan:.0f}s")]
-    except TargetConfigError:
+            return [scan_error(f"scan exceeded {limits.scan:g}s")]
+    except (TargetConfigError, PrivateTargetError):
         raise
     except Exception as exc:
         return [scan_error(scrub(f"scan failed: {exc}", secrets))]

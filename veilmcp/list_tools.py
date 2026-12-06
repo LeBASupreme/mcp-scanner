@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import re
 import sys
@@ -563,14 +564,39 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+class ScrubbingFormatter(logging.Formatter):
+    """Les journaux du SDK citent URL et erreurs du serveur : ils passent par le même masquage que stdout."""
+
+    def __init__(self, secrets: list[str]):
+        super().__init__("%(levelname)s %(name)s: %(message)s")
+        self.secrets = secrets
+
+    def format(self, record: logging.LogRecord) -> str:
+        return terminal_safe(scrub(super().format(record), self.secrets))
+
+
+def _install_log_scrubber(secrets: list[str]) -> logging.Handler | None:
+    root = logging.getLogger()
+    if root.handlers:
+        return None
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(ScrubbingFormatter(secrets))
+    root.addHandler(handler)
+    return handler
+
+
 async def main(argv: list[str] | None = None, *, classifier=None) -> None:
     args = _parser().parse_args(argv)
     secrets: list[str] = []
+    handler = _install_log_scrubber(secrets)
     try:
         status = await _scan(args, secrets, classifier)
     except (TargetConfigError, PrivateTargetError, ScanSetupError, OSError, ValueError) as exc:
         print(f"error: {terminal_safe(scrub(str(exc), secrets))}", file=sys.stderr)
         raise SystemExit(2) from None
+    finally:
+        if handler is not None:
+            logging.getLogger().removeHandler(handler)
     if status:
         raise SystemExit(status)
 
