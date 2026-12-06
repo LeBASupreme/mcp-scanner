@@ -42,6 +42,49 @@ def test_sk_learn_is_not_a_secret():
     assert findings == []
 
 
+def test_extra_patterns():
+    config = {
+        "env": {
+            "GOOGLE": "AIza" + "B" * 35,
+            "HF": "hf_" + "c" * 34,
+            "GITLAB": "glpat-" + "d" * 20,
+            "NPM": "npm_" + "e" * 36,
+            "AWS_SESSION": "ASIA" + "F" * 16,
+            "JWT": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlX2hlcmU",
+            "DATABASE_URL": "postgresql://admin:hunter2pass@db.internal:5432/app",
+        }
+    }
+    kinds = {item["name"]: item["detail"].split(" at ")[0] for item in run({"config": config})}
+    assert kinds == {
+        "env.GOOGLE": "Google API",
+        "env.HF": "Hugging Face",
+        "env.GITLAB": "GitLab PAT",
+        "env.NPM": "npm",
+        "env.AWS_SESSION": "AWS",
+        "env.JWT": "JWT",
+        "env.DATABASE_URL": "Database URI",
+    }
+    rendered = json.dumps(run({"config": config}))
+    assert "hunter2pass" not in rendered
+
+
+def test_http_headers_and_url_are_read():
+    config = {
+        "url": "https://mcp.example/mcp?key=" + "sk-ant-" + "z" * 20,
+        "headers": {"Authorization": "Bearer ghp_" + "y" * 36},
+    }
+    names = {item["name"] for item in run({"config": config})}
+    assert names == {"url", "headers.Authorization"}
+
+
+def test_main_gives_asi04_the_raw_config():
+    from target import parse_target, raw_config
+
+    target = parse_target({"command": "/bin/server", "args": ["--key", ANTHROPIC], "env": {"K": ANTHROPIC}})
+    names = {item["name"] for item in run({"config": raw_config(target)})}
+    assert names == {"args[1]", "env.K"}
+
+
 def test_clean_config_has_no_findings():
     config = json.loads((FIXTURES / "asi04_clean.json").read_text())
     assert run({"config": config}) == []

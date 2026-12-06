@@ -11,13 +11,54 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
           python-version: "3.12"
+      # report.html is tested in Node, the test is skipped when node is missing.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Lock is up to date
+        run: |
+          uv lock --check
+          uv export --locked --format requirements-txt --no-default-groups --group model \
+            --no-emit-project --emit-index-url --no-header | diff - requirements.txt
       - name: Lint
-        run: uvx ruff check veilmcp tests
+        run: uv run --locked ruff check main.py veilmcp tests
       - name: Test without the model
-        run: uv run --no-project --with mcp==2.3.0 --with python-dotenv==1.2.4 --with pytest==9.2.0 pytest -q
+        run: uv run --locked pytest -q
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Audit the scanner image dependencies
+        run: uvx pip-audit==2.10.1 --disable-pip --require-hashes -r requirements.txt
+      # The +cpu wheel is not on PyPI, so audit the same release under its PyPI name.
+      - name: Audit torch
+        run: |
+          echo "torch==2.15.0" > /tmp/torch.txt
+          uvx pip-audit==2.10.1 --disable-pip --no-deps -r /tmp/torch.txt
+      - name: Audit the dev dependencies
+        run: |
+          uv export --locked --format requirements-txt --only-group dev --no-header > /tmp/dev.txt
+          uvx pip-audit==2.10.1 --disable-pip --require-hashes -r /tmp/dev.txt
+      - name: Audit the lab image dependencies
+        working-directory: lab/filesystem
+        run: npm audit --package-lock-only --omit=dev

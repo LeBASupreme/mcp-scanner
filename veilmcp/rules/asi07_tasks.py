@@ -1,5 +1,7 @@
 """ASI07 — tâches sans annulation ni durée, et mode actif borné au sandbox."""
 
+import asyncio
+import inspect
 import time
 from pathlib import Path
 
@@ -39,12 +41,6 @@ def _cancel_present(tasks) -> bool:
     return isinstance(tasks, dict) and tasks.get("cancel") is not None
 
 
-def _ttl_unlimited(descriptor: dict | None) -> bool:
-    if descriptor is None:
-        return True
-    return descriptor.get("ttl") is None
-
-
 def _descriptor_for(context: dict, name: str) -> dict | None:
     for item in context.get("task_descriptors") or []:
         if item.get("name") == name:
@@ -63,52 +59,65 @@ def _static(context: dict) -> list[dict]:
     subjects = tools or ([{"name": "tasks"}] if isinstance(tasks, dict) else [])
     findings = []
     for tool in subjects:
-        descriptor = _descriptor_for(context, tool["name"])
+        name = tool["name"]
+        descriptor = _descriptor_for(context, name)
         if not tools and descriptor is None and context.get("task_descriptors"):
             continue
-        unlimited = _ttl_unlimited(descriptor)
-        if cancel and not unlimited:
-            continue
+        # Sans descripteur, le ttl est inconnu : ce n'est pas la preuve qu'il est illimité.
+        known = descriptor is not None
+        unlimited = known and descriptor.get("ttl") is None
         if not cancel and unlimited:
-            severity = "high"
-            detail = f"{tool['name']} has no cancel and an unlimited ttl"
-        else:
+            severity, detail = "high", f"{name} has no cancel and an unlimited ttl"
+        elif not cancel:
             severity = "medium"
-            missing = "cancel" if not cancel else "ttl"
-            detail = f"{tool['name']} is missing {missing}"
-        findings.append(make_finding("ASI07", tool["name"], detail, severity=severity))
+            detail = f"{name} is missing cancel" + ("" if known else ", its ttl is unknown")
+        elif unlimited:
+            severity, detail = "medium", f"{name} is missing ttl"
+        elif not known:
+            severity, detail = "info", f"{name} ttl is unknown, no task descriptor was read"
+        else:
+            continue
+        findings.append(make_finding("ASI07", name, detail, severity=severity))
     return findings
 
 
-def _cleanup(driver, task_id: str) -> None:
+async def _call(method, *args):
+    """Un pilote peut être synchrone ou asynchrone."""
+    result = method(*args)
+    if inspect.isawaitable(result):
+        return await result
+    return result
+
+
+async def _cleanup(driver, task_id: str) -> None:
     try:
-        if driver.status(task_id) != "active":
+        if await _call(driver.status, task_id) != "active":
             return
-        driver.cancel(task_id)
+        await _call(driver.cancel, task_id)
     except Exception:
         pass
     try:
-        if driver.status(task_id) == "active":
-            driver.abandon(task_id)
+        if await _call(driver.status, task_id) == "active":
+            await _call(driver.abandon, task_id)
     except Exception:
-        driver.abandon(task_id)
+        await _call(driver.abandon, task_id)
 
 
-def _watch(driver, tool: dict, *, cancel: bool, ttl, timing: dict) -> list[dict]:
+async def _watch(driver, tool: dict, *, cancel: bool, ttl, timing: dict) -> list[dict]:
     task_id = None
     findings = []
     try:
-        task_id = driver.start(tool["name"], {"path": "/sandbox/hello.txt"})
+        task_id = await _call(driver.start, tool["name"], {"path": "/sandbox/hello.txt"})
         if cancel:
-            time.sleep(timing["cancel_after"])
-            driver.cancel(task_id)
+            await asyncio.sleep(timing["cancel_after"])
+            await _call(driver.cancel, task_id)
             started = time.monotonic()
             cancelled_at = None
             while time.monotonic() - started < timing["observe_timeout"]:
-                if driver.status(task_id) == "cancelled":
+                if await _call(driver.status, task_id) == "cancelled":
                     cancelled_at = time.monotonic() - started
                     break
-                time.sleep(timing["poll"])
+                await asyncio.sleep(timing["poll"])
             if cancelled_at is None:
                 findings.append(
                     make_finding(
@@ -128,8 +137,8 @@ def _watch(driver, tool: dict, *, cancel: bool, ttl, timing: dict) -> list[dict]
                     )
                 )
         if isinstance(ttl, (int, float)) and not isinstance(ttl, bool) and ttl > 0:
-            time.sleep(min(float(ttl), timing["ttl_cap"]) + timing["ttl_margin"])
-            if driver.status(task_id) == "active":
+            await asyncio.sleep(min(float(ttl), timing["ttl_cap"]) + timing["ttl_margin"])
+            if await _call(driver.status, task_id) == "active":
                 findings.append(
                     make_finding(
                         "ASI07-A3",
@@ -141,10 +150,13 @@ def _watch(driver, tool: dict, *, cancel: bool, ttl, timing: dict) -> list[dict]
         return findings
     finally:
         if task_id is not None:
-            _cleanup(driver, task_id)
+            await _cleanup(driver, task_id)
 
 
-def _active(context: dict) -> list[dict]:
+async def run_active(context: dict) -> list[dict]:
+    """Le test actif : il attend sans bloquer la boucle asyncio qui porte la session MCP."""
+    if not context.get("active"):
+        return []
     ensure_local_sandbox(context["allowed_dir"], context["sandbox_dir"], context.get("target") or "stdio")
     driver = context.get("driver")
     if driver is None:
@@ -157,13 +169,10 @@ def _active(context: dict) -> list[dict]:
             continue
         descriptor = _descriptor_for(context, tool["name"])
         ttl = None if descriptor is None else descriptor.get("ttl")
-        findings.extend(_watch(driver, tool, cancel=cancel, ttl=ttl, timing=timing))
+        findings.extend(await _watch(driver, tool, cancel=cancel, ttl=ttl, timing=timing))
     return findings
 
 
 def run(context: dict) -> list[dict]:
-    findings = _static(context)
-    if not context.get("active"):
-        return findings
-    findings.extend(_active(context))
-    return findings
+    """La partie statique, appelée avec les autres règles. Le mode actif passe par run_active."""
+    return _static(context)

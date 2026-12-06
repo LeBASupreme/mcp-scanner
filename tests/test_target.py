@@ -10,6 +10,8 @@ from target import (
     load_lab,
     load_target_text,
     public_view,
+    scrub,
+    secret_values,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -80,6 +82,60 @@ def test_public_view_hides_env_and_headers():
     )
     assert "Bearer secret" not in json.dumps(public_view(http))
     assert public_view(http)["headers"] == {"Authorization": "***"}
+
+
+def test_public_view_hides_secret_args():
+    key = "sk-ant-" + "b" * 24
+    target = StdioTarget(
+        command="npx",
+        args=[
+            "srv",
+            "--token",
+            "plain-value-1",
+            "--api-key=plain-value-2",
+            "-e",
+            "GITHUB_TOKEN=plain-value-3",
+            key,
+            "--repository",
+            "./repo",
+        ],
+    )
+    view = public_view(target)
+    rendered = json.dumps(view)
+    for secret in ("plain-value-1", "plain-value-2", "plain-value-3", key):
+        assert secret not in rendered
+    assert view["args"] == [
+        "srv",
+        "--token",
+        "***",
+        "--api-key=***",
+        "-e",
+        "GITHUB_TOKEN=***",
+        "***",
+        "--repository",
+        "./repo",
+    ]
+    hidden = secret_values(target)
+    assert {"plain-value-1", "plain-value-2", "plain-value-3", key} <= set(hidden)
+
+
+def test_public_view_hides_url_credentials_and_sensitive_query():
+    target = HttpTarget(url="https://user:hunter2@mcp.example/mcp?api_key=abc123&transport=sse")
+    view = public_view(target)
+    assert view["url"] == "https://***@mcp.example/mcp?api_key=***&transport=sse"
+    assert {"hunter2", "abc123", "user"} <= set(secret_values(target))
+
+
+def test_secret_values_include_the_bearer_credential():
+    target = HttpTarget(url="https://mcp.example/mcp", headers={"Authorization": "Bearer tok-123456"})
+    assert "tok-123456" in secret_values(target)
+    assert scrub("server said tok-123456 is bad", secret_values(target)) == "server said *** is bad"
+
+
+def test_scrub_ignores_short_values_and_masks_known_keys():
+    target = StdioTarget(command="srv", args=[], env={"DEBUG": "1", "TOKEN": "super-secret"})
+    text = scrub("scan exceeded 120s with super-secret and sk-ant-" + "c" * 24, secret_values(target))
+    assert text == "scan exceeded 120s with *** and ***"
 
 
 def test_lab_fallback_mounts_the_project_sandbox():

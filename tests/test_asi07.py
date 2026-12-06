@@ -1,10 +1,11 @@
+import asyncio
 import json
 import time
 from pathlib import Path
 
 import pytest
 
-from rules.asi07_tasks import ActiveRefused, run
+from rules.asi07_tasks import ActiveRefused, run, run_active
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,6 +55,11 @@ class FixtureDriver:
         self.abandoned.append(task_id)
 
 
+def _run(context: dict) -> list[dict]:
+    """Ce que fait show_tools : les règles statiques, puis le test actif."""
+    return run(context) + asyncio.run(run_active(context))
+
+
 def _active(driver, **extra):
     context = {
         "active": True,
@@ -97,15 +103,27 @@ def test_only_one_missing_guard_is_medium():
     assert run(missing_ttl)[0]["severity"] == "medium"
 
 
+def test_unknown_ttl_is_not_called_unlimited():
+    tools = [{"name": "convert", "task_support": "required"}]
+    with_cancel = run({"tasks_capability": {"cancel": {}}, "tools": tools})
+    assert [(item["severity"], item["detail"]) for item in with_cancel] == [
+        ("info", "convert ttl is unknown, no task descriptor was read")
+    ]
+    without_cancel = run({"tasks_capability": {"list": {}}, "tools": tools})
+    assert [(item["severity"], item["detail"]) for item in without_cancel] == [
+        ("medium", "convert is missing cancel, its ttl is unknown")
+    ]
+
+
 def test_driver_that_cancels_on_time_is_clean():
     driver = FixtureDriver("respect")
-    assert run(_active(driver)) == []
+    assert _run(_active(driver)) == []
     assert driver.abandoned == []
 
 
 def test_driver_that_ignores_cancel_is_a1_and_cleaned_up():
     driver = FixtureDriver("ignore")
-    findings = run(
+    findings = _run(
         _active(
             driver,
             task_descriptors=[{"name": "convert", "ttl": None}],
@@ -119,14 +137,14 @@ def test_driver_that_ignores_cancel_is_a1_and_cleaned_up():
 
 def test_driver_that_cancels_slowly_is_a2():
     driver = FixtureDriver("slow", slow_delay=0.12)
-    findings = run(_active(driver))
+    findings = _run(_active(driver))
     assert [item["owasp"] for item in findings] == ["ASI07-A2"]
     assert findings[0]["severity"] == "medium"
 
 
 def test_driver_that_ignores_ttl_is_a3():
     driver = FixtureDriver("ttl")
-    findings = run(
+    findings = _run(
         _active(
             driver,
             tasks_capability={"list": {}},
@@ -137,7 +155,7 @@ def test_driver_that_ignores_ttl_is_a3():
 
 
 def test_real_sdk_gap_is_info_and_names_missing_methods():
-    findings = run(
+    findings = _run(
         _active(
             None,
             tasks_capability={"cancel": {}},
@@ -155,9 +173,9 @@ def test_real_sdk_gap_is_info_and_names_missing_methods():
 def test_active_refuses_outside_sandbox_without_starting(tmp_path):
     driver = FixtureDriver("respect")
     with pytest.raises(ActiveRefused):
-        run(_active(driver, allowed_dir=tmp_path))
+        _run(_active(driver, allowed_dir=tmp_path))
     with pytest.raises(ActiveRefused):
-        run(_active(driver, target="https://example.test/mcp"))
+        _run(_active(driver, target="https://example.test/mcp"))
     assert driver.started is False
 
 
@@ -165,5 +183,58 @@ def test_inactive_mode_does_not_start_a_task():
     driver = FixtureDriver("ignore")
     context = _active(driver)
     context["active"] = False
-    assert run(context) == []
+    assert _run(context) == []
     assert driver.started is False
+
+
+class AsyncDriver(FixtureDriver):
+    async def start(self, name, arguments):
+        return super().start(name, arguments)
+
+    async def cancel(self, task_id):
+        super().cancel(task_id)
+
+    async def status(self, task_id):
+        return super().status(task_id)
+
+    async def abandon(self, task_id):
+        super().abandon(task_id)
+
+
+def test_async_driver_is_supported():
+    driver = AsyncDriver("ignore")
+    findings = _run(
+        _active(
+            driver,
+            task_descriptors=[{"name": "convert", "ttl": None}],
+            active_timing={**FAST, "observe_timeout": 0.08},
+        )
+    )
+    assert [item["owasp"] for item in findings] == ["ASI07", "ASI07-A1"]
+    assert driver.abandoned == ["t1"]
+
+
+def test_static_run_never_starts_a_task():
+    driver = FixtureDriver("ignore")
+    assert run(_active(driver)) == []
+    assert driver.started is False
+
+
+def test_active_wait_does_not_block_the_event_loop():
+    driver = FixtureDriver("respect")
+    ticks = []
+
+    async def scenario():
+        async def active():
+            await run_active(_active(driver, active_timing={**FAST, "cancel_after": 0.05}))
+            return time.monotonic()
+
+        async def ticker():
+            await asyncio.sleep(0.01)
+            ticks.append(time.monotonic())
+
+        finished, _ = await asyncio.gather(active(), ticker())
+        return finished
+
+    finished = asyncio.run(scenario())
+    assert ticks and ticks[0] < finished

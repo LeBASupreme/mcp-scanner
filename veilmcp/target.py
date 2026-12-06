@@ -2,11 +2,14 @@
 
 import ipaddress
 import json
-import shutil
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse, urlsplit, urlunsplit
+
+from secret_patterns import MASK, mask_secrets
+from textutil import words
 
 ROOT = Path(__file__).resolve().parent.parent
 LAB_CONFIG = ROOT / "examples" / "lab-filesystem.json"
@@ -157,73 +160,234 @@ def is_lab(target: Target) -> bool:
     return isinstance(target, StdioTarget) and "veilmcp-lab-filesystem" in target.args
 
 
+SECRET_WORDS = frozenset(
+    {
+        "apikey",
+        "auth",
+        "authorization",
+        "bearer",
+        "cookie",
+        "credential",
+        "credentials",
+        "key",
+        "pass",
+        "passwd",
+        "password",
+        "pat",
+        "pwd",
+        "secret",
+        "session",
+        "token",
+    }
+)
+QUERY_SECRET_WORDS = SECRET_WORDS | {"code", "hmac", "jwt", "sas", "sig", "signature"}
+_ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
+# En dessous, une valeur d'env (« 1 », « true ») n'est pas un secret et la remplacer abîmerait les messages.
+MIN_SECRET_LEN = 4
+
+
+def _secret_name(name: str, vocabulary=SECRET_WORDS) -> bool:
+    return any(word in vocabulary for word in words(name))
+
+
+def redact_url(url: str) -> tuple[str, list[str]]:
+    """Retire le userinfo et les paramètres de requête sensibles d'une URL."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url, []
+    if not parts.scheme or not parts.netloc:
+        return url, []
+    removed: list[str] = []
+    netloc = parts.netloc
+    if "@" in netloc:
+        userinfo, _, hostport = netloc.rpartition("@")
+        removed.extend(unquote(item) for item in userinfo.split(":", 1) if item)
+        netloc = f"{MASK}@{hostport}"
+    pieces = []
+    for piece in parts.query.split("&") if parts.query else []:
+        key, sep, value = piece.partition("=")
+        if sep and value and _secret_name(unquote(key), QUERY_SECRET_WORDS):
+            removed.append(unquote(value))
+            pieces.append(f"{key}={MASK}")
+        else:
+            pieces.append(piece)
+    return urlunsplit((parts.scheme, netloc, parts.path, "&".join(pieces), parts.fragment)), removed
+
+
+def _redact_text(value: str) -> tuple[str, list[str]]:
+    removed: list[str] = []
+    if "://" in value:
+        value, found = redact_url(value)
+        removed.extend(found)
+    value, found = mask_secrets(value)
+    removed.extend(found)
+    return value, removed
+
+
+def _split_assignment(arg: str) -> tuple[str, str] | None:
+    if arg.startswith("-") and "=" in arg:
+        name, _, value = arg.partition("=")
+        return name, value
+    matched = _ASSIGNMENT.match(arg)
+    if matched:
+        return matched.group(1), matched.group(2)
+    return None
+
+
+def redact_args(args: list[str]) -> tuple[list[str], list[str]]:
+    """Masque la valeur des options sensibles (--token x, --token=x, API_KEY=x) et les clés reconnues."""
+    shown: list[str] = []
+    removed: list[str] = []
+    mask_next = False
+    for arg in args:
+        if mask_next:
+            mask_next = False
+            if arg and not arg.startswith("--"):
+                shown.append(MASK)
+                removed.append(arg)
+                continue
+        assignment = _split_assignment(arg)
+        if assignment is not None:
+            name, value = assignment
+            if value and _secret_name(name.lstrip("-")):
+                shown.append(f"{name}={MASK}")
+                removed.append(value)
+                continue
+            redacted, found = _redact_text(value)
+            shown.append(f"{name}={redacted}")
+            removed.extend(found)
+            continue
+        if arg.startswith("-") and _secret_name(arg.lstrip("-")):
+            mask_next = True
+            shown.append(arg)
+            continue
+        redacted, found = _redact_text(arg)
+        shown.append(redacted)
+        removed.extend(found)
+    return shown, removed
+
+
 def public_view(target: Target) -> dict:
-    """Vue enregistrable : les valeurs de env et headers sont masquées."""
+    """Vue enregistrable : env, headers, options sensibles et secrets d'URL sont masqués."""
     if isinstance(target, StdioTarget):
-        env = None if target.env is None else {key: "***" for key in target.env}
+        env = None if target.env is None else {key: MASK for key in target.env}
         return {
             "type": "stdio",
             "name": target.name,
-            "command": target.command,
-            "args": list(target.args),
+            "command": _redact_text(target.command)[0],
+            "args": redact_args(list(target.args))[0],
             "env": env,
             "cwd": target.cwd,
         }
-    headers = None if target.headers is None else {key: "***" for key in target.headers}
+    headers = None if target.headers is None else {key: MASK for key in target.headers}
     return {
         "type": "http",
         "name": target.name,
-        "url": target.url,
+        "url": _redact_text(target.url)[0],
         "headers": headers,
     }
 
 
+def raw_config(target: Target) -> dict:
+    """Valeurs en clair, pour les règles seulement : ce dict n'est jamais écrit ni affiché."""
+    if isinstance(target, StdioTarget):
+        return {
+            "command": target.command,
+            "args": list(target.args),
+            "env": dict(target.env or {}),
+            "cwd": target.cwd,
+        }
+    return {"url": target.url, "headers": dict(target.headers or {})}
+
+
 def secret_values(target: Target) -> list[str]:
-    values = []
-    if isinstance(target, StdioTarget) and target.env:
-        values.extend(target.env.values())
-    if isinstance(target, HttpTarget) and target.headers:
-        values.extend(target.headers.values())
-    return [value for value in values if value]
+    values: list[str] = []
+    if isinstance(target, StdioTarget):
+        values.extend((target.env or {}).values())
+        values.extend(redact_args(list(target.args))[1])
+        values.extend(_redact_text(target.command)[1])
+    if isinstance(target, HttpTarget):
+        for value in (target.headers or {}).values():
+            values.append(value)
+            scheme, _, credential = value.partition(" ")
+            if scheme and credential:
+                values.append(credential.strip())
+        values.extend(_redact_text(target.url)[1])
+    unique = {value for value in values if value and len(value) >= MIN_SECRET_LEN}
+    return sorted(unique, key=len, reverse=True)
 
 
 def scrub(text: str, secrets: list[str]) -> str:
-    for secret in secrets:
-        text = text.replace(secret, "***")
-    return text
+    """Retire les secrets connus de la cible, puis toute clé reconnue par ses motifs."""
+    for secret in sorted(secrets, key=len, reverse=True):
+        if len(secret) >= MIN_SECRET_LEN:
+            text = text.replace(secret, MASK)
+    return mask_secrets(text)[0]
 
 
 class PrivateTargetError(ValueError):
     """L'URL vise une adresse locale, privée, ou une métadonnée cloud."""
 
 
-_PRIVATE_NETS = (
-    ipaddress.ip_network("127.0.0.0/8"),
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.168.0.0/16"),
+class InsecureTargetError(TargetConfigError):
+    """Des identifiants partiraient en clair vers une adresse publique."""
+
+
+# Refusés même avec --allow-private : le lien-local héberge les métadonnées cloud (AWS, GCP, Azure).
+_ALWAYS_BLOCKED_NETS = (
     ipaddress.ip_network("169.254.0.0/16"),
-    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
 )
+_METADATA_ADDRESSES = frozenset(
+    {
+        ipaddress.ip_address("fd00:ec2::254"),
+        ipaddress.ip_address("100.100.100.200"),
+    }
+)
+_NAT64_NETS = (
+    ipaddress.ip_network("64:ff9b::/96"),
+    ipaddress.ip_network("64:ff9b:1::/48"),
+)
+SENSITIVE_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
 
 
 def _as_ip(value: str):
     try:
-        ip = ipaddress.ip_address(value)
+        return ipaddress.ip_address(value.split("%", 1)[0])
     except ValueError:
         return None
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+
+
+def _embedded_ipv4(ip):
+    """L'IPv4 que transporte une IPv6 mappée, NAT64, 6to4 ou Teredo."""
+    if not isinstance(ip, ipaddress.IPv6Address):
+        return None
+    if ip.ipv4_mapped:
         return ip.ipv4_mapped
-    return ip
+    if any(ip in network for network in _NAT64_NETS):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip.sixtofour:
+        return ip.sixtofour
+    if ip.teredo:
+        return ip.teredo[1]
+    return None
 
 
-def _is_private_ip(value: str) -> bool:
-    ip = _as_ip(value)
-    if ip is None:
-        return False
-    if ip == ipaddress.ip_address("::1"):
+def _is_metadata(ip) -> bool:
+    inner = _embedded_ipv4(ip)
+    if inner is not None and _is_metadata(inner):
         return True
-    return any(ip in network for network in _PRIVATE_NETS)
+    return ip in _METADATA_ADDRESSES or any(ip in network for network in _ALWAYS_BLOCKED_NETS)
+
+
+def _is_public(ip) -> bool:
+    inner = _embedded_ipv4(ip)
+    if inner is not None:
+        return _is_public(inner)
+    if ip.is_multicast or ip.is_reserved or ip.is_unspecified or ip.is_loopback or ip.is_link_local:
+        return False
+    return ip.is_global
 
 
 def _resolve_default(host: str) -> list[str]:
@@ -236,20 +400,47 @@ def _resolve_default(host: str) -> list[str]:
     return [item[4][0] for item in infos]
 
 
-def assert_public_url(url: str, *, allow_private: bool = False, resolve=None) -> None:
+def checked_addresses(url: str, *, allow_private: bool = False, resolve=None) -> list[str]:
+    """Résout l'hôte et renvoie ses adresses si toutes sont autorisées."""
     parsed = urlparse(url)
     host = parsed.hostname
     if parsed.scheme not in {"http", "https"} or not host:
         raise PrivateTargetError("URL scheme must be http or https")
-    if allow_private:
-        return
-    if host.lower().rstrip(".") == "localhost" or _is_private_ip(host):
+    if not allow_private and host.lower().rstrip(".") == "localhost":
         raise PrivateTargetError("refusing a private or local address")
-    if _as_ip(host) is not None:
-        return
-    addresses = (resolve or _resolve_default)(host)
-    if not addresses or any(_is_private_ip(address) for address in addresses):
-        raise PrivateTargetError("refusing a private or local address")
+    addresses = [host] if _as_ip(host) is not None else list((resolve or _resolve_default)(host))
+    if not addresses:
+        raise PrivateTargetError("DNS lookup returned no address")
+    checked = []
+    for address in addresses:
+        ip = _as_ip(address)
+        if ip is None:
+            raise PrivateTargetError("DNS lookup returned an invalid address")
+        if _is_metadata(ip):
+            raise PrivateTargetError("refusing a cloud metadata or link-local address")
+        if not allow_private and not _is_public(ip):
+            raise PrivateTargetError("refusing a private or local address")
+        checked.append(str(ip))
+    return checked
+
+
+def assert_public_url(url: str, *, allow_private: bool = False, resolve=None) -> None:
+    checked_addresses(url, allow_private=allow_private, resolve=resolve)
+
+
+def sensitive_headers(headers: dict[str, str] | None) -> list[str]:
+    return [name for name in headers or {} if name.lower() in SENSITIVE_HEADERS or _secret_name(name)]
+
+
+def check_http_target(target: HttpTarget, *, allow_private: bool = False, resolve=None) -> list[str]:
+    """Valide l'URL et refuse d'envoyer des identifiants en http:// vers une adresse publique."""
+    addresses = checked_addresses(target.url, allow_private=allow_private, resolve=resolve)
+    names = sensitive_headers(target.headers)
+    if redact_url(target.url)[1]:
+        names.append("URL credentials")
+    if names and urlparse(target.url).scheme == "http" and any(_is_public(_as_ip(item)) for item in addresses):
+        raise InsecureTargetError(f"refusing to send {', '.join(names)} over http:// to a public address, use https://")
+    return addresses
 
 
 def _inside(path: Path, sandbox: Path) -> bool:
@@ -260,30 +451,51 @@ def _inside(path: Path, sandbox: Path) -> bool:
     return True
 
 
-def _resolved_command(target: StdioTarget) -> Path:
-    raw = Path(target.command)
-    base = Path(target.cwd).expanduser() if target.cwd else Path.cwd()
-    candidate = raw if raw.is_absolute() else base / raw
-    if raw.is_absolute() or candidate.exists():
-        return candidate.resolve()
-    found = shutil.which(target.command)
-    if found:
-        return Path(found).resolve()
-    return candidate.resolve()
+BLOCKED_ENV_KEYS = frozenset({"PATH"})
+BLOCKED_ENV_PREFIXES = ("LD_", "DYLD_")
+
+
+def _refuse_active(reason: str) -> None:
+    print(f"active mode refused: {reason}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def _arg_escapes(arg: str, cwd: Path, sandbox: Path) -> bool:
+    value = arg.partition("=")[2] if arg.startswith("-") and "=" in arg else arg
+    if "://" in value:
+        return True
+    if not (value.startswith(("/", "~", ".")) or "/" in value):
+        return False
+    path = Path(value).expanduser()
+    return not _inside(path if path.is_absolute() else cwd / path, sandbox)
 
 
 def require_active_local(target: Target, root: Path) -> None:
-    """--active ne tourne que si command et cwd sont dans sandbox/, jamais en HTTP."""
+    """--active ne tourne qu'avec un serveur stdio dont command, cwd et chemins d'args restent dans sandbox/.
+
+    Les chemins sont résolus comme le fera exec : relatifs à cwd, sans expansion de ~ ni recherche
+    dans PATH. sandbox/ n'est pas une isolation : le serveur garde les droits de l'utilisateur.
+    """
     sandbox = (root / "sandbox").resolve()
-    command = _resolved_command(target) if isinstance(target, StdioTarget) else None
-    if isinstance(target, StdioTarget) and target.cwd:
-        cwd = Path(target.cwd).expanduser().resolve()
-    else:
-        cwd = Path.cwd().resolve()
-    if command is None or not _inside(command, sandbox) or not _inside(cwd, sandbox):
-        print(
-            "active mode only runs a stdio server whose command and cwd resolve inside sandbox/",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
+    if not isinstance(target, StdioTarget):
+        _refuse_active("only a stdio server inside sandbox/ can be probed, never an HTTP server")
+    cwd = Path(target.cwd).resolve() if target.cwd else Path.cwd().resolve()
+    if not _inside(cwd, sandbox):
+        _refuse_active("cwd must resolve inside sandbox/")
+    if "/" not in target.command:
+        _refuse_active("command must be a path such as ./server, a bare name is looked up in PATH")
+    command = Path(target.command)
+    command = command if command.is_absolute() else cwd / command
+    if not _inside(command, sandbox) or not command.resolve().is_file():
+        _refuse_active("command must resolve to a file inside sandbox/")
+    blocked = sorted(
+        key
+        for key in target.env or {}
+        if key.upper() in BLOCKED_ENV_KEYS or key.upper().startswith(BLOCKED_ENV_PREFIXES)
+    )
+    if blocked:
+        _refuse_active(f"env cannot set {', '.join(blocked)}")
+    for index, arg in enumerate(target.args):
+        if _arg_escapes(arg, cwd, sandbox):
+            _refuse_active(f"args[{index}] points outside sandbox/")
 

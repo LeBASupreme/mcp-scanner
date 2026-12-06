@@ -2,39 +2,39 @@
   "mcpServers": {
     "memory": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-memory"]
+      "args": ["-y", "@modelcontextprotocol/server-memory@2.2.3"]
     },
     "time": {
       "command": "uvx",
-      "args": ["mcp-server-time"]
+      "args": ["mcp-server-time@2026.12.5"]
     },
     "sequential-thinking": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking@2.2.1"]
     },
     "everything": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-everything"]
+      "args": ["-y", "@modelcontextprotocol/server-everything@2.4.1"]
     },
     "fetch": {
       "command": "uvx",
-      "args": ["mcp-server-fetch"]
+      "args": ["mcp-server-fetch@2026.12.5"]
     },
     "filesystem": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp/mcp-scan-sandbox"]
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.0", "/tmp/mcp-scan-sandbox"]
     },
     "git": {
       "command": "uvx",
-      "args": ["mcp-server-git", "--repository", "/tmp/mcp-scan-repo"]
+      "args": ["mcp-server-git@2026.12.5", "--repository", "/tmp/mcp-scan-repo"]
     },
     "context7": {
       "command": "npx",
-      "args": ["-y", "@upstash/context7-mcp"]
+      "args": ["-y", "@upstash/context7-mcp@4.9.6"]
     },
     "markdownify": {
       "command": "npx",
-      "args": ["-y", "mcp-markdownify-server"],
+      "args": ["-y", "mcp-markdownify-server@2.0.0"],
       "env": {
         "MD_ALLOWED_PATHS": "/tmp/mcp-scan-sandbox"
       }
