@@ -50,7 +50,9 @@ class Node {
   replaceChildren(...nodes) { this.children = nodes; this._text = ""; }
   insertAdjacentHTML() { throw new Error("insertAdjacentHTML used"); }
 }
-const roots = { target: new Node("p"), meta: new Node("p"), summary: new Node("section"), findings: new Node("section") };
+const roots = {
+  target: new Node("p"), meta: new Node("p"), summary: new Node("section"), findings: new Node("section"),
+};
 const document = {
   createElement(tag) { const node = new Node(tag); created.push(tag); return node; },
   getElementById(id) { return roots[id]; },

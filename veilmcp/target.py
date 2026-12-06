@@ -2,11 +2,15 @@
 
 import ipaddress
 import json
+import re
 import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse, urlsplit, urlunsplit
+
+from secret_patterns import MASK, mask_secrets
+from textutil import words
 
 ROOT = Path(__file__).resolve().parent.parent
 LAB_CONFIG = ROOT / "examples" / "lab-filesystem.json"
@@ -157,40 +161,158 @@ def is_lab(target: Target) -> bool:
     return isinstance(target, StdioTarget) and "veilmcp-lab-filesystem" in target.args
 
 
+SECRET_WORDS = frozenset(
+    {
+        "apikey",
+        "auth",
+        "authorization",
+        "bearer",
+        "cookie",
+        "credential",
+        "credentials",
+        "key",
+        "pass",
+        "passwd",
+        "password",
+        "pat",
+        "pwd",
+        "secret",
+        "session",
+        "token",
+    }
+)
+QUERY_SECRET_WORDS = SECRET_WORDS | {"code", "hmac", "jwt", "sas", "sig", "signature"}
+_ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
+# En dessous, une valeur d'env (« 1 », « true ») n'est pas un secret et la remplacer abîmerait les messages.
+MIN_SECRET_LEN = 4
+
+
+def _secret_name(name: str, vocabulary=SECRET_WORDS) -> bool:
+    return any(word in vocabulary for word in words(name))
+
+
+def redact_url(url: str) -> tuple[str, list[str]]:
+    """Retire le userinfo et les paramètres de requête sensibles d'une URL."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url, []
+    if not parts.scheme or not parts.netloc:
+        return url, []
+    removed: list[str] = []
+    netloc = parts.netloc
+    if "@" in netloc:
+        userinfo, _, hostport = netloc.rpartition("@")
+        removed.extend(unquote(item) for item in userinfo.split(":", 1) if item)
+        netloc = f"{MASK}@{hostport}"
+    pieces = []
+    for piece in parts.query.split("&") if parts.query else []:
+        key, sep, value = piece.partition("=")
+        if sep and value and _secret_name(unquote(key), QUERY_SECRET_WORDS):
+            removed.append(unquote(value))
+            pieces.append(f"{key}={MASK}")
+        else:
+            pieces.append(piece)
+    return urlunsplit((parts.scheme, netloc, parts.path, "&".join(pieces), parts.fragment)), removed
+
+
+def _redact_text(value: str) -> tuple[str, list[str]]:
+    removed: list[str] = []
+    if "://" in value:
+        value, found = redact_url(value)
+        removed.extend(found)
+    value, found = mask_secrets(value)
+    removed.extend(found)
+    return value, removed
+
+
+def _split_assignment(arg: str) -> tuple[str, str] | None:
+    if arg.startswith("-") and "=" in arg:
+        name, _, value = arg.partition("=")
+        return name, value
+    matched = _ASSIGNMENT.match(arg)
+    if matched:
+        return matched.group(1), matched.group(2)
+    return None
+
+
+def redact_args(args: list[str]) -> tuple[list[str], list[str]]:
+    """Masque la valeur des options sensibles (--token x, --token=x, API_KEY=x) et les clés reconnues."""
+    shown: list[str] = []
+    removed: list[str] = []
+    mask_next = False
+    for arg in args:
+        if mask_next:
+            mask_next = False
+            if arg and not arg.startswith("--"):
+                shown.append(MASK)
+                removed.append(arg)
+                continue
+        assignment = _split_assignment(arg)
+        if assignment is not None:
+            name, value = assignment
+            if value and _secret_name(name.lstrip("-")):
+                shown.append(f"{name}={MASK}")
+                removed.append(value)
+                continue
+            redacted, found = _redact_text(value)
+            shown.append(f"{name}={redacted}")
+            removed.extend(found)
+            continue
+        if arg.startswith("-") and _secret_name(arg.lstrip("-")):
+            mask_next = True
+            shown.append(arg)
+            continue
+        redacted, found = _redact_text(arg)
+        shown.append(redacted)
+        removed.extend(found)
+    return shown, removed
+
+
 def public_view(target: Target) -> dict:
-    """Vue enregistrable : les valeurs de env et headers sont masquées."""
+    """Vue enregistrable : env, headers, options sensibles et secrets d'URL sont masqués."""
     if isinstance(target, StdioTarget):
-        env = None if target.env is None else {key: "***" for key in target.env}
+        env = None if target.env is None else {key: MASK for key in target.env}
         return {
             "type": "stdio",
             "name": target.name,
-            "command": target.command,
-            "args": list(target.args),
+            "command": _redact_text(target.command)[0],
+            "args": redact_args(list(target.args))[0],
             "env": env,
             "cwd": target.cwd,
         }
-    headers = None if target.headers is None else {key: "***" for key in target.headers}
+    headers = None if target.headers is None else {key: MASK for key in target.headers}
     return {
         "type": "http",
         "name": target.name,
-        "url": target.url,
+        "url": _redact_text(target.url)[0],
         "headers": headers,
     }
 
 
 def secret_values(target: Target) -> list[str]:
-    values = []
-    if isinstance(target, StdioTarget) and target.env:
-        values.extend(target.env.values())
-    if isinstance(target, HttpTarget) and target.headers:
-        values.extend(target.headers.values())
-    return [value for value in values if value]
+    values: list[str] = []
+    if isinstance(target, StdioTarget):
+        values.extend((target.env or {}).values())
+        values.extend(redact_args(list(target.args))[1])
+        values.extend(_redact_text(target.command)[1])
+    if isinstance(target, HttpTarget):
+        for value in (target.headers or {}).values():
+            values.append(value)
+            scheme, _, credential = value.partition(" ")
+            if scheme and credential:
+                values.append(credential.strip())
+        values.extend(_redact_text(target.url)[1])
+    unique = {value for value in values if value and len(value) >= MIN_SECRET_LEN}
+    return sorted(unique, key=len, reverse=True)
 
 
 def scrub(text: str, secrets: list[str]) -> str:
-    for secret in secrets:
-        text = text.replace(secret, "***")
-    return text
+    """Retire les secrets connus de la cible, puis toute clé reconnue par ses motifs."""
+    for secret in sorted(secrets, key=len, reverse=True):
+        if len(secret) >= MIN_SECRET_LEN:
+            text = text.replace(secret, MASK)
+    return mask_secrets(text)[0]
 
 
 class PrivateTargetError(ValueError):

@@ -1,8 +1,7 @@
 """ASI06 — schémas de saisie qui réclament un secret."""
 
-import re
-
 from rules import make_finding
+from textutil import snake, words
 
 ALLOW = {"max_tokens", "page_token", "next_token", "token_count", "tokenizer"}
 
@@ -25,15 +24,6 @@ SENSITIVE = (
     ("card_number", ("card", "number")),
     ("iban", ("iban",)),
 )
-
-
-def words(name: str) -> tuple[str, ...]:
-    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
-    return tuple(part.lower() for part in re.split(r"[^A-Za-z0-9]+", spaced) if part)
-
-
-def snake(name: str) -> str:
-    return "_".join(words(name))
 
 
 def _phrase(tokens: tuple[str, ...]) -> str | None:

@@ -1,21 +1,7 @@
 """ASI04 — identifiants en clair dans une config MCP."""
 
-import re
-
 from rules import make_finding
-
-# Du plus spécifique au plus générique. Une valeur ne produit qu'une correspondance.
-PATTERNS = (
-    ("Anthropic", re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")),
-    ("OpenAI", re.compile(r"sk-(?:proj-)?[A-Za-z0-9_-]{20,}")),
-    ("Stripe live", re.compile(r"sk_live_[A-Za-z0-9]{16,}")),
-    ("Stripe test", re.compile(r"sk_test_[A-Za-z0-9]{16,}")),
-    ("GitHub PAT", re.compile(r"github_pat_[A-Za-z0-9_]{30,}")),
-    ("GitHub", re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}")),
-    ("AWS", re.compile(r"AKIA[0-9A-Z]{16}")),
-    ("Slack", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
-    ("PEM private key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
-)
+from secret_patterns import find_secret
 
 
 def _strings(value, location: str):
@@ -40,11 +26,11 @@ def _strings(value, location: str):
 
 
 def _match(value: str) -> tuple[str, str] | None:
-    for kind, pattern in PATTERNS:
-        found = pattern.search(value)
-        if found is not None:
-            return kind, found.group(0)[:4]
-    return None
+    found = find_secret(value)
+    if found is None:
+        return None
+    kind, secret = found
+    return kind, secret[:4]
 
 
 def run(context: dict) -> list[dict]:

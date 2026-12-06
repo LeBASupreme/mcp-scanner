@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -14,7 +15,9 @@ from rules.asi05_skills import SKILL_EXTENSION, TEXT_LIMIT
 from session import run_bounded
 from target import (
     ROOT,
+    PrivateTargetError,
     ScanLimits,
+    TargetConfigError,
     is_lab,
     load_lab,
     load_target_path,
@@ -160,11 +163,11 @@ async def skill_resources(client) -> tuple[dict, list[dict]]:
     return extensions, found
 
 
-async def show_tools(client, rule_context: dict | None = None) -> list[dict]:
+async def show_tools(client, rule_context: dict | None = None, say=print) -> list[dict]:
     context_in = rule_context or {}
     session = session_finding(context_in.get("transport", "stdio"))
     findings = [session]
-    print(f"  finding: {session['detail']}")
+    say(f"  finding: {session['detail']}")
     result = await client.list_tools()
     extensions, skills = await skill_resources(client)
     descriptions = [tool.description or "" for tool in result.tools]
@@ -190,10 +193,10 @@ async def show_tools(client, rule_context: dict | None = None) -> list[dict]:
             tasks_capability["requests"] = {}
     for tool in result.tools:
         verdict = verdicts.get(tool.description or "", {"label": "SAFE", "score": 0.0})
-        print(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
+        say(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
         found = injection_finding(tool.name, tool.description or "", verdict)
         if found is not None:
-            print(f"  finding: {found['detail']}")
+            say(f"  finding: {found['detail']}")
             findings.append(found)
         reason = asi02_reason(tool.name, getattr(tool, "annotations", None))
         if reason == "destructive":
@@ -203,7 +206,7 @@ async def show_tools(client, rule_context: dict | None = None) -> list[dict]:
         else:
             detail = None
         if detail is not None:
-            print(f"  finding: {detail}")
+            say(f"  finding: {detail}")
             findings.append(make_finding("ASI02", tool.name, detail))
     context = {
         "extensions": extensions,
@@ -216,7 +219,7 @@ async def show_tools(client, rule_context: dict | None = None) -> list[dict]:
     findings.extend(apply_rules(context))
     return findings
 
-async def read_hello(client, allowed: Path) -> None:
+async def read_hello(client, allowed: Path, say=print) -> None:
     if not (allowed / "hello.txt").is_file():
         raise FileNotFoundError(allowed / "hello.txt")
     called = await client.call_tool("read_text_file", {"path": "/sandbox/hello.txt"})
@@ -224,7 +227,7 @@ async def read_hello(client, allowed: Path) -> None:
     for block in called.content:
         text = getattr(block, "text", None)
         if text is not None:
-            print(text)
+            say(text)
 
 def write_report(target_view: dict, findings: list[dict]) -> None:
     path = Path(__file__).resolve().parent.parent / "findings.json"
@@ -244,6 +247,15 @@ async def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--scan-timeout", type=float, default=120)
     parser.add_argument("--allow-private", action="store_true")
     args = parser.parse_args(argv)
+    secrets: list[str] = []
+    try:
+        await _scan(args, secrets)
+    except (TargetConfigError, PrivateTargetError, OSError, ValueError) as exc:
+        print(f"error: {scrub(str(exc), secrets)}", file=sys.stderr)
+        raise SystemExit(2) from None
+
+
+async def _scan(args, secrets: list[str]) -> None:
     limits = ScanLimits(args.startup_timeout, args.request_timeout, args.scan_timeout)
     sandbox = (Path(__file__).resolve().parent.parent / "sandbox").resolve()
     if args.target:
@@ -252,6 +264,7 @@ async def main(argv: list[str] | None = None) -> None:
     else:
         allowed = allowed_dir()
         target = load_lab(allowed)
+    secrets.extend(secret_values(target))
     if args.active:
         require_active_local(target, ROOT)
     masked_env = None if not getattr(target, "env", None) else {key: "***" for key in target.env}
@@ -272,21 +285,20 @@ async def main(argv: list[str] | None = None) -> None:
             }
         )
     view = public_view(target)
-    secrets = secret_values(target)
+
+    def say(text: str) -> None:
+        print(scrub(text, secrets))
 
     async def body(client):
-        findings = await show_tools(client, rule_context)
+        findings = await show_tools(client, rule_context, say=say)
         if is_lab(target):
-            await read_hello(client, allowed)
+            await read_hello(client, allowed, say=say)
         return findings
 
-    try:
-        findings = await run_bounded(target, limits, body, allow_private=args.allow_private)
-    except Exception as exc:
-        print(scrub(str(exc), secrets))
-        raise
+    findings = await run_bounded(target, limits, body, allow_private=args.allow_private)
     for finding in findings:
-        finding["detail"] = scrub(finding.get("detail", ""), secrets)
+        finding["name"] = scrub(str(finding.get("name", "")), secrets)
+        finding["detail"] = scrub(str(finding.get("detail", "")), secrets)
     write_report(view, findings)
 
 
