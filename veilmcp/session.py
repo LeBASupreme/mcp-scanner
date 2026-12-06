@@ -56,7 +56,9 @@ def pinned_transport(allow_private: bool, resolve, inner=None):
     return PinnedTransport()
 
 
-def _sdk_http_client(target: HttpTarget, limits: ScanLimits, allow_private: bool, resolve):
+def _sdk_http_client(
+    target: HttpTarget, limits: ScanLimits, allow_private: bool, resolve, *, elicitation_callback=None
+):
     """Le client Streamable HTTP du SDK. Le symbole réel est streamable_http_client."""
     from contextlib import asynccontextmanager
 
@@ -79,14 +81,22 @@ def _sdk_http_client(target: HttpTarget, limits: ScanLimits, allow_private: bool
         finally:
             await http_client.aclose()
 
-    return Client(transport(), read_timeout_seconds=limits.request)
+    return Client(transport(), read_timeout_seconds=limits.request, elicitation_callback=elicitation_callback)
 
 
-def open_client(target: Target, limits: ScanLimits, *, allow_private: bool = False, resolve=None, http_factory=None):
+def open_client(
+    target: Target,
+    limits: ScanLimits,
+    *,
+    allow_private: bool = False,
+    resolve=None,
+    http_factory=None,
+    elicitation_callback=None,
+):
     if isinstance(target, HttpTarget):
         check_http_target(target, allow_private=allow_private, resolve=resolve)
         factory = http_factory or _sdk_http_client
-        return factory(target, limits, allow_private, resolve)
+        return factory(target, limits, allow_private, resolve, elicitation_callback=elicitation_callback)
     if not isinstance(target, StdioTarget):
         raise TargetConfigError("unsupported target")
     from mcp import Client, StdioServerParameters
@@ -98,7 +108,7 @@ def open_client(target: Target, limits: ScanLimits, *, allow_private: bool = Fal
         env=target.env,
         cwd=target.cwd,
     )
-    return Client(stdio_client(params), read_timeout_seconds=limits.request)
+    return Client(stdio_client(params), read_timeout_seconds=limits.request, elicitation_callback=elicitation_callback)
 
 
 async def run_bounded(
@@ -108,16 +118,21 @@ async def run_bounded(
     *,
     allow_private: bool = False,
     resolve=None,
+    elicitation_callback=None,
 ) -> list[dict]:
     """Lance le scan. Un dépassement de délai écrit scan_error au lieu de crasher."""
     secrets = secret_values(target)
     stack = AsyncExitStack()
     try:
         try:
-            client = await asyncio.wait_for(
-                stack.enter_async_context(open_client(target, limits, allow_private=allow_private, resolve=resolve)),
-                limits.startup,
+            client_context = open_client(
+                target,
+                limits,
+                allow_private=allow_private,
+                resolve=resolve,
+                elicitation_callback=elicitation_callback,
             )
+            client = await asyncio.wait_for(stack.enter_async_context(client_context), limits.startup)
         except TimeoutError:
             return [scan_error(f"server startup exceeded {limits.startup:.0f}s")]
         try:

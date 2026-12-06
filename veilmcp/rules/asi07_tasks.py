@@ -39,12 +39,6 @@ def _cancel_present(tasks) -> bool:
     return isinstance(tasks, dict) and tasks.get("cancel") is not None
 
 
-def _ttl_unlimited(descriptor: dict | None) -> bool:
-    if descriptor is None:
-        return True
-    return descriptor.get("ttl") is None
-
-
 def _descriptor_for(context: dict, name: str) -> dict | None:
     for item in context.get("task_descriptors") or []:
         if item.get("name") == name:
@@ -63,20 +57,25 @@ def _static(context: dict) -> list[dict]:
     subjects = tools or ([{"name": "tasks"}] if isinstance(tasks, dict) else [])
     findings = []
     for tool in subjects:
-        descriptor = _descriptor_for(context, tool["name"])
+        name = tool["name"]
+        descriptor = _descriptor_for(context, name)
         if not tools and descriptor is None and context.get("task_descriptors"):
             continue
-        unlimited = _ttl_unlimited(descriptor)
-        if cancel and not unlimited:
-            continue
+        # Sans descripteur, le ttl est inconnu : ce n'est pas la preuve qu'il est illimité.
+        known = descriptor is not None
+        unlimited = known and descriptor.get("ttl") is None
         if not cancel and unlimited:
-            severity = "high"
-            detail = f"{tool['name']} has no cancel and an unlimited ttl"
-        else:
+            severity, detail = "high", f"{name} has no cancel and an unlimited ttl"
+        elif not cancel:
             severity = "medium"
-            missing = "cancel" if not cancel else "ttl"
-            detail = f"{tool['name']} is missing {missing}"
-        findings.append(make_finding("ASI07", tool["name"], detail, severity=severity))
+            detail = f"{name} is missing cancel" + ("" if known else ", its ttl is unknown")
+        elif unlimited:
+            severity, detail = "medium", f"{name} is missing ttl"
+        elif not known:
+            severity, detail = "info", f"{name} ttl is unknown, no task descriptor was read"
+        else:
+            continue
+        findings.append(make_finding("ASI07", name, detail, severity=severity))
     return findings
 
 

@@ -97,6 +97,18 @@ def test_only_one_missing_guard_is_medium():
     assert run(missing_ttl)[0]["severity"] == "medium"
 
 
+def test_unknown_ttl_is_not_called_unlimited():
+    tools = [{"name": "convert", "task_support": "required"}]
+    with_cancel = run({"tasks_capability": {"cancel": {}}, "tools": tools})
+    assert [(item["severity"], item["detail"]) for item in with_cancel] == [
+        ("info", "convert ttl is unknown, no task descriptor was read")
+    ]
+    without_cancel = run({"tasks_capability": {"list": {}}, "tools": tools})
+    assert [(item["severity"], item["detail"]) for item in without_cancel] == [
+        ("medium", "convert is missing cancel, its ttl is unknown")
+    ]
+
+
 def test_driver_that_cancels_on_time_is_clean():
     driver = FixtureDriver("respect")
     assert run(_active(driver)) == []

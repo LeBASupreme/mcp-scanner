@@ -289,6 +289,18 @@ def public_view(target: Target) -> dict:
     }
 
 
+def raw_config(target: Target) -> dict:
+    """Valeurs en clair, pour les règles seulement : ce dict n'est jamais écrit ni affiché."""
+    if isinstance(target, StdioTarget):
+        return {
+            "command": target.command,
+            "args": list(target.args),
+            "env": dict(target.env or {}),
+            "cwd": target.cwd,
+        }
+    return {"url": target.url, "headers": dict(target.headers or {})}
+
+
 def secret_values(target: Target) -> list[str]:
     values: list[str] = []
     if isinstance(target, StdioTarget):

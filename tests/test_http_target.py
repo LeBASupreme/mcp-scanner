@@ -149,7 +149,7 @@ def test_pinned_transport_refuses_dns_rebinding():
 def test_fake_http_server_receives_url_and_headers_without_network():
     seen = {}
 
-    def fake_factory(target, limits, allow_private, resolve):
+    def fake_factory(target, limits, allow_private, resolve, **kwargs):
         seen["url"] = target.url
         seen["headers"] = dict(target.headers or {})
         seen["allow_private"] = allow_private
