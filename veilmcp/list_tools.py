@@ -2,16 +2,21 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import re
 import sys
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-from rules import apply_rules, make_finding
+from rules import SEVERITY_RANK, apply_rules, is_alert, is_error, make_finding, summarize
 from rules.asi05_skills import SKILL_EXTENSION, TEXT_LIMIT
+from rules.asi06_elicitation import run as elicitation_findings
+from rules.asi07_tasks import run_active
 from session import run_bounded
 from target import (
     ROOT,
@@ -30,6 +35,8 @@ from target import (
 )
 from textutil import char_windows, normalize, terminal_safe, words
 
+VERSION = "0.1.0"
+FAIL_ON = ("none", "low", "medium", "high")
 MODEL_ID = "protectai/deberta-v3-base-prompt-injection-v2"
 # Un commit du dépôt Hugging Face, pas une branche : le modèle ne change pas sans revue.
 MODEL_REVISION = "90c9989b1a342275dd0d1a95aad283c04e075671"
@@ -400,7 +407,7 @@ async def skill_resources(client) -> tuple[dict, list[dict], list[dict]]:
     return extensions, found, errors
 
 
-async def show_tools(client, rule_context: dict | None = None, say=print) -> list[dict]:
+async def show_tools(client, rule_context: dict | None = None, say=print, classifier=None) -> list[dict]:
     context_in = rule_context or {}
     session = session_finding(context_in.get("transport", "stdio"), context_in.get("auth_headers"))
     findings = [session]
@@ -421,7 +428,8 @@ async def show_tools(client, rule_context: dict | None = None, say=print) -> lis
         if what != "name":
             texts.append((name, what, clean))
     skill_texts = [item["text"] for item in skills]
-    verdicts = classify_batch([*(text for _, _, text in texts), *skill_texts])
+    # Le modèle tourne hors de la boucle : la session MCP continue de répondre aux pings du serveur.
+    verdicts = await asyncio.to_thread(classify_batch, [*(text for _, _, text in texts), *skill_texts], classifier)
     tools = [
         {
             "name": tool.name,
@@ -462,17 +470,18 @@ async def show_tools(client, rule_context: dict | None = None, say=print) -> lis
     }
     context.update(rule_context or {})
     findings.extend(apply_rules(context))
+    findings.extend(await run_active(context))
     return findings
 
 async def read_hello(client, allowed: Path, say=print) -> None:
     if not (allowed / "hello.txt").is_file():
         raise FileNotFoundError(allowed / "hello.txt")
     called = await client.call_tool("read_text_file", {"path": "/sandbox/hello.txt"})
-    print(called.is_error)
     for block in called.content:
         text = getattr(block, "text", None)
         if text is not None:
             say(text)
+
 
 def load_oauth_metadata(path: str) -> dict:
     try:
@@ -484,15 +493,58 @@ def load_oauth_metadata(path: str) -> dict:
     return document
 
 
-def write_report(target_view: dict, findings: list[dict]) -> None:
-    path = Path(__file__).resolve().parent.parent / "findings.json"
-    payload = {"target": target_view, "findings": findings}
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"findings written to {path}")
+class ScanSetupError(RuntimeError):
+    """Le scan ne peut pas démarrer : classifieur absent, dossier de sortie introuvable."""
 
 
-async def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser()
+def default_output() -> Path:
+    return Path(os.environ.get("VEILMCP_OUTPUT") or ROOT / "findings.json")
+
+
+def build_payload(target_view: dict, findings: list[dict], now: datetime | None = None) -> dict:
+    scanned_at = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+    return {
+        "tool": {"name": "veilmcp", "version": VERSION},
+        "scanned_at": scanned_at,
+        "target": target_view,
+        "summary": summarize(findings),
+        "findings": findings,
+    }
+
+
+def write_report(path: Path, payload: dict) -> None:
+    """Écrit dans un fichier temporaire du même dossier puis le renomme : jamais de rapport à moitié écrit."""
+    fd, temporary = tempfile.mkstemp(prefix=".findings-", suffix=".json", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary)
+        raise
+
+
+def exit_status(findings: list[dict], fail_on: str) -> int:
+    """0 si rien n'atteint le seuil, 1 pour une alerte au seuil, 2 si le scan est incomplet."""
+    if fail_on == "none":
+        return 0
+    threshold = SEVERITY_RANK[fail_on]
+    for finding in findings:
+        if is_alert(finding) and SEVERITY_RANK.get(finding.get("severity") or "high", 3) >= threshold:
+            return 1
+    if any(is_error(finding) for finding in findings):
+        return 2
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="veilmcp", description="Security scanner for MCP servers")
+    parser.add_argument("--version", action="version", version=f"veilmcp {VERSION}")
     parser.add_argument("--active", action="store_true")
     parser.add_argument("--oauth-metadata")
     parser.add_argument("--target", help="JSON config path, or - for stdin")
@@ -501,18 +553,34 @@ async def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--request-timeout", type=float, default=30)
     parser.add_argument("--scan-timeout", type=float, default=120)
     parser.add_argument("--allow-private", action="store_true")
-    args = parser.parse_args(argv)
+    parser.add_argument("--output", help="findings.json path (default: $VEILMCP_OUTPUT or ./findings.json)")
+    parser.add_argument(
+        "--fail-on",
+        choices=FAIL_ON,
+        default="none",
+        help="exit 1 when an alert reaches this severity, 2 when the scan is incomplete",
+    )
+    return parser
+
+
+async def main(argv: list[str] | None = None, *, classifier=None) -> None:
+    args = _parser().parse_args(argv)
     secrets: list[str] = []
     try:
-        await _scan(args, secrets)
-    except (TargetConfigError, PrivateTargetError, OSError, ValueError) as exc:
+        status = await _scan(args, secrets, classifier)
+    except (TargetConfigError, PrivateTargetError, ScanSetupError, OSError, ValueError) as exc:
         print(f"error: {terminal_safe(scrub(str(exc), secrets))}", file=sys.stderr)
         raise SystemExit(2) from None
+    if status:
+        raise SystemExit(status)
 
 
-async def _scan(args, secrets: list[str]) -> None:
+async def _scan(args, secrets: list[str], classifier=None) -> int:
     limits = ScanLimits(args.startup_timeout, args.request_timeout, args.scan_timeout)
-    sandbox = (Path(__file__).resolve().parent.parent / "sandbox").resolve()
+    sandbox = (ROOT / "sandbox").resolve()
+    output = Path(args.output) if args.output else default_output()
+    if not output.parent.is_dir():
+        raise ScanSetupError(f"output directory does not exist: {output.parent}")
     if args.target:
         target = load_target_path(args.target, args.server)
         allowed = sandbox
@@ -527,7 +595,6 @@ async def _scan(args, secrets: list[str]) -> None:
         "transport": getattr(target, "type", "stdio"),
         "config": raw_config(target),
         "auth_headers": sensitive_headers(getattr(target, "headers", None)),
-        "requested_schemas": requested_schemas,
     }
     if args.oauth_metadata:
         rule_context["oauth_metadata"] = load_oauth_metadata(args.oauth_metadata)
@@ -541,13 +608,19 @@ async def _scan(args, secrets: list[str]) -> None:
                 "driver": None,
             }
         )
+    if classifier is None:
+        # Chargé avant d'ouvrir la session : le délai de démarrage du serveur ne compte pas le modèle.
+        try:
+            classifier = await asyncio.to_thread(get_pipeline)
+        except Exception as exc:
+            raise ScanSetupError(f"cannot load the injection classifier: {exc}") from exc
     view = public_view(target)
 
     def say(text: str) -> None:
         print(terminal_safe(scrub(text, secrets)))
 
     async def body(client):
-        findings = await show_tools(client, rule_context, say=say)
+        findings = await show_tools(client, rule_context, say=say, classifier=classifier)
         if is_lab(target):
             await read_hello(client, allowed, say=say)
         return findings
@@ -559,10 +632,16 @@ async def _scan(args, secrets: list[str]) -> None:
         allow_private=args.allow_private,
         elicitation_callback=elicitation_recorder(requested_schemas),
     )
+    findings.extend(elicitation_findings({"requested_schemas": requested_schemas}))
     for finding in findings:
         finding["name"] = scrub(str(finding.get("name", "")), secrets)
         finding["detail"] = scrub(str(finding.get("detail", "")), secrets)
-    write_report(view, findings)
+    payload = build_payload(view, findings)
+    write_report(output, payload)
+    summary = payload["summary"]
+    say(f"{summary['alerts']} alerts, {summary['info']} info, {summary['errors']} scan errors")
+    say(f"findings written to {output}")
+    return exit_status(findings, args.fail_on)
 
 
 if __name__ == "__main__":
