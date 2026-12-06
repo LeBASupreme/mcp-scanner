@@ -10,7 +10,8 @@ from target import (
     StdioTarget,
     Target,
     TargetConfigError,
-    assert_public_url,
+    check_http_target,
+    checked_addresses,
     scrub,
     secret_values,
 )
@@ -20,27 +21,48 @@ def scan_error(reason: str) -> dict:
     return make_finding("scan_error", "scan_error", reason)
 
 
+def pinned_transport(allow_private: bool, resolve, inner=None):
+    """Transport httpx2 qui se connecte à l'IP qu'il vient de vérifier.
+
+    Chaque requête (redirections du SDK comprises) est résolue et contrôlée une seule fois,
+    puis envoyée à cette IP : un second lookup DNS ne peut pas la détourner vers une adresse interne.
+    Le SNI et l'en-tête Host gardent le nom d'origine, donc le certificat reste vérifié sur ce nom.
+    """
+    import httpx2
+
+    class PinnedTransport(httpx2.AsyncBaseTransport):
+        def __init__(self):
+            self._inner = inner or httpx2.AsyncHTTPTransport(trust_env=False)
+
+        async def handle_async_request(self, request):
+            addresses = await asyncio.to_thread(
+                checked_addresses, str(request.url), allow_private=allow_private, resolve=resolve
+            )
+            extensions = dict(request.extensions)
+            if request.url.scheme == "https":
+                extensions["sni_hostname"] = request.url.host
+            pinned = httpx2.Request(
+                request.method,
+                request.url.copy_with(host=addresses[0]),
+                headers=request.headers,
+                stream=request.stream,
+                extensions=extensions,
+            )
+            return await self._inner.handle_async_request(pinned)
+
+        async def aclose(self):
+            await self._inner.aclose()
+
+    return PinnedTransport()
+
+
 def _sdk_http_client(target: HttpTarget, limits: ScanLimits, allow_private: bool, resolve):
     """Le client Streamable HTTP du SDK. Le symbole réel est streamable_http_client."""
     from contextlib import asynccontextmanager
-    from urllib.parse import urljoin
 
     import httpx2
     from mcp import Client
     from mcp.client.streamable_http import streamable_http_client
-
-    async def reject_private_redirect(response):
-        status = getattr(response, "status_code", 0)
-        if status not in {301, 302, 303, 307, 308}:
-            return
-        location = response.headers.get("location")
-        if not location:
-            return
-        assert_public_url(
-            urljoin(str(response.url), location),
-            allow_private=allow_private,
-            resolve=resolve,
-        )
 
     @asynccontextmanager
     async def transport():
@@ -48,7 +70,8 @@ def _sdk_http_client(target: HttpTarget, limits: ScanLimits, allow_private: bool
             headers=dict(target.headers or {}),
             follow_redirects=False,
             timeout=limits.request,
-            event_hooks={"response": [reject_private_redirect]},
+            transport=pinned_transport(allow_private, resolve),
+            trust_env=False,
         )
         try:
             async with streamable_http_client(target.url, http_client=http_client) as streams:
@@ -61,7 +84,7 @@ def _sdk_http_client(target: HttpTarget, limits: ScanLimits, allow_private: bool
 
 def open_client(target: Target, limits: ScanLimits, *, allow_private: bool = False, resolve=None, http_factory=None):
     if isinstance(target, HttpTarget):
-        assert_public_url(target.url, allow_private=allow_private, resolve=resolve)
+        check_http_target(target, allow_private=allow_private, resolve=resolve)
         factory = http_factory or _sdk_http_client
         return factory(target, limits, allow_private, resolve)
     if not isinstance(target, StdioTarget):

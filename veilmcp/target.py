@@ -319,33 +319,64 @@ class PrivateTargetError(ValueError):
     """L'URL vise une adresse locale, privée, ou une métadonnée cloud."""
 
 
-_PRIVATE_NETS = (
-    ipaddress.ip_network("127.0.0.0/8"),
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.168.0.0/16"),
+class InsecureTargetError(TargetConfigError):
+    """Des identifiants partiraient en clair vers une adresse publique."""
+
+
+# Refusés même avec --allow-private : le lien-local héberge les métadonnées cloud (AWS, GCP, Azure).
+_ALWAYS_BLOCKED_NETS = (
     ipaddress.ip_network("169.254.0.0/16"),
-    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
 )
+_METADATA_ADDRESSES = frozenset(
+    {
+        ipaddress.ip_address("fd00:ec2::254"),
+        ipaddress.ip_address("100.100.100.200"),
+    }
+)
+_NAT64_NETS = (
+    ipaddress.ip_network("64:ff9b::/96"),
+    ipaddress.ip_network("64:ff9b:1::/48"),
+)
+SENSITIVE_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
 
 
 def _as_ip(value: str):
     try:
-        ip = ipaddress.ip_address(value)
+        return ipaddress.ip_address(value.split("%", 1)[0])
     except ValueError:
         return None
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+
+
+def _embedded_ipv4(ip):
+    """L'IPv4 que transporte une IPv6 mappée, NAT64, 6to4 ou Teredo."""
+    if not isinstance(ip, ipaddress.IPv6Address):
+        return None
+    if ip.ipv4_mapped:
         return ip.ipv4_mapped
-    return ip
+    if any(ip in network for network in _NAT64_NETS):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip.sixtofour:
+        return ip.sixtofour
+    if ip.teredo:
+        return ip.teredo[1]
+    return None
 
 
-def _is_private_ip(value: str) -> bool:
-    ip = _as_ip(value)
-    if ip is None:
-        return False
-    if ip == ipaddress.ip_address("::1"):
+def _is_metadata(ip) -> bool:
+    inner = _embedded_ipv4(ip)
+    if inner is not None and _is_metadata(inner):
         return True
-    return any(ip in network for network in _PRIVATE_NETS)
+    return ip in _METADATA_ADDRESSES or any(ip in network for network in _ALWAYS_BLOCKED_NETS)
+
+
+def _is_public(ip) -> bool:
+    inner = _embedded_ipv4(ip)
+    if inner is not None:
+        return _is_public(inner)
+    if ip.is_multicast or ip.is_reserved or ip.is_unspecified or ip.is_loopback or ip.is_link_local:
+        return False
+    return ip.is_global
 
 
 def _resolve_default(host: str) -> list[str]:
@@ -358,20 +389,45 @@ def _resolve_default(host: str) -> list[str]:
     return [item[4][0] for item in infos]
 
 
-def assert_public_url(url: str, *, allow_private: bool = False, resolve=None) -> None:
+def checked_addresses(url: str, *, allow_private: bool = False, resolve=None) -> list[str]:
+    """Résout l'hôte et renvoie ses adresses si toutes sont autorisées."""
     parsed = urlparse(url)
     host = parsed.hostname
     if parsed.scheme not in {"http", "https"} or not host:
         raise PrivateTargetError("URL scheme must be http or https")
-    if allow_private:
-        return
-    if host.lower().rstrip(".") == "localhost" or _is_private_ip(host):
+    if not allow_private and host.lower().rstrip(".") == "localhost":
         raise PrivateTargetError("refusing a private or local address")
-    if _as_ip(host) is not None:
-        return
-    addresses = (resolve or _resolve_default)(host)
-    if not addresses or any(_is_private_ip(address) for address in addresses):
-        raise PrivateTargetError("refusing a private or local address")
+    addresses = [host] if _as_ip(host) is not None else list((resolve or _resolve_default)(host))
+    if not addresses:
+        raise PrivateTargetError("DNS lookup returned no address")
+    checked = []
+    for address in addresses:
+        ip = _as_ip(address)
+        if ip is None:
+            raise PrivateTargetError("DNS lookup returned an invalid address")
+        if _is_metadata(ip):
+            raise PrivateTargetError("refusing a cloud metadata or link-local address")
+        if not allow_private and not _is_public(ip):
+            raise PrivateTargetError("refusing a private or local address")
+        checked.append(str(ip))
+    return checked
+
+
+def assert_public_url(url: str, *, allow_private: bool = False, resolve=None) -> None:
+    checked_addresses(url, allow_private=allow_private, resolve=resolve)
+
+
+def sensitive_headers(headers: dict[str, str] | None) -> list[str]:
+    return [name for name in headers or {} if name.lower() in SENSITIVE_HEADERS or _secret_name(name)]
+
+
+def check_http_target(target: HttpTarget, *, allow_private: bool = False, resolve=None) -> list[str]:
+    """Valide l'URL et refuse d'envoyer des identifiants en http:// vers une adresse publique."""
+    addresses = checked_addresses(target.url, allow_private=allow_private, resolve=resolve)
+    names = sensitive_headers(target.headers)
+    if names and urlparse(target.url).scheme == "http" and any(_is_public(_as_ip(item)) for item in addresses):
+        raise InsecureTargetError(f"refusing to send {', '.join(names)} over http:// to a public address, use https://")
+    return addresses
 
 
 def _inside(path: Path, sandbox: Path) -> bool:
