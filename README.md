@@ -76,7 +76,9 @@ Pour lire le rapport dans un navigateur, sers le dossier qui contient `findings.
 python3 -m http.server --bind 127.0.0.1 8000
 ```
 
-puis ouvre `http://127.0.0.1:8000/report.html`. La page n'a ni CDN ni `innerHTML` : chaque valeur du serveur scanné est insérée comme texte, et une CSP n'autorise que son propre script et son propre style.
+puis ouvre `http://127.0.0.1:8000/report.html`. La page n'a ni CDN ni `innerHTML` : chaque valeur du serveur scanné est insérée comme texte, et une CSP n'autorise que son propre script et son propre style. Avec `--output out/findings.json`, copie d'abord la page à côté : `cp report.html out/`.
+
+`report.html` fait partie du code : c'est la page qui lit `findings.json`, et `tests/test_report.py` la vérifie. `findings.json` n'est jamais suivi par Git. [`examples/rapport-lab-filesystem.md`](examples/rapport-lab-filesystem.md) est un exemple de rapport rédigé à partir d'un scan réel du labo, avec le correctif de chaque finding.
 
 ## Sévérités
 
