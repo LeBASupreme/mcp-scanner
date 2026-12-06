@@ -28,7 +28,7 @@ from target import (
     secret_values,
     sensitive_headers,
 )
-from textutil import words
+from textutil import char_windows, normalize, terminal_safe, words
 
 _PIPELINE = None
 
@@ -48,16 +48,53 @@ def get_pipeline():
     return _PIPELINE
 
 
+WINDOW_TOKENS = 500
+WINDOW_OVERLAP_TOKENS = 64
+
+
+def text_windows(text: str, tokenizer=None) -> list[str]:
+    """Fenêtres qui tiennent dans les 512 tokens du modèle, pour qu'une injection en fin de texte soit lue."""
+    if tokenizer is not None:
+        try:
+            offsets = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)["offset_mapping"]
+        except Exception:
+            offsets = None
+        if offsets is not None:
+            if len(offsets) <= WINDOW_TOKENS:
+                return [text]
+            step = WINDOW_TOKENS - WINDOW_OVERLAP_TOKENS
+            windows = []
+            for start in range(0, len(offsets), step):
+                chunk = offsets[start : start + WINDOW_TOKENS]
+                windows.append(text[chunk[0][0] : chunk[-1][1]])
+                if start + WINDOW_TOKENS >= len(offsets):
+                    break
+            return windows
+    return char_windows(text)
+
+
+def _injection_rank(verdict: dict) -> float:
+    score = float(verdict.get("score") or 0)
+    return score if verdict.get("label") == "INJECTION" else -score
+
+
 def classify_batch(texts: list[str], classifier=None) -> dict[str, dict]:
-    """Classe chaque texte distinct en un seul appel."""
+    """Classe chaque texte distinct en un seul appel. Un texte long vaut sa fenêtre la plus suspecte."""
     unique = list(dict.fromkeys(text for text in texts if text))
     if not unique:
         return {}
     clf = classifier or get_pipeline()
-    raw = clf(unique)
+    tokenizer = getattr(clf, "tokenizer", None)
+    pieces = [(text, window) for text in unique for window in text_windows(text, tokenizer)]
+    raw = clf([window for _, window in pieces])
     if isinstance(raw, dict):
         raw = [raw]
-    return {text: item for text, item in zip(unique, raw)}
+    verdicts: dict[str, dict] = {}
+    for (text, _), verdict in zip(pieces, raw):
+        current = verdicts.get(text)
+        if current is None or _injection_rank(verdict) > _injection_rank(current):
+            verdicts[text] = verdict
+    return verdicts
 
 POWERFUL_WORDS = frozenset(
     {
@@ -165,7 +202,7 @@ def asi02_finding(name: str, annotations=None) -> dict | None:
     read_only = _hint(annotations, "read_only_hint", "readOnlyHint")
     if destructive is True:
         return make_finding("ASI02", name, f"{name} is marked destructive")
-    verb = powerful_word(name)
+    verb = powerful_word(normalize(name)[0])
     if verb is None:
         return None
     detail = f"{name} can {verb} without a visible limit"
@@ -234,22 +271,31 @@ def schema_descriptions(schema, location: str):
             yield from schema_descriptions(branch, f"{location}.{key}[{index}]")
 
 
-async def prompt_texts(client) -> list[tuple[str, str, str]]:
+async def prompt_texts(client) -> tuple[list[tuple[str, str, str]], list[dict]]:
     if getattr(getattr(client, "server_capabilities", None), "prompts", None) is None:
-        return []
+        return [], []
     try:
-        listed = await client.list_prompts()
+        listed, complete = await list_all(client.list_prompts, "prompts")
     except Exception:
-        return []
+        return [], []
     texts = []
-    for prompt in getattr(listed, "prompts", None) or []:
+    for prompt in listed:
         name = f"prompt {getattr(prompt, 'name', '')}"
         texts.append((name, "description", getattr(prompt, "description", None) or ""))
         for argument in getattr(prompt, "arguments", None) or []:
             texts.append(
                 (f"{name}.{getattr(argument, 'name', '')}", "description", getattr(argument, "description", None) or "")
             )
-    return texts
+    return texts, [] if complete else [truncated_finding("prompts/list")]
+
+
+def hidden_finding(name: str, what: str, count: int) -> dict:
+    return make_finding(
+        "ASI01",
+        name,
+        f"{name} {what} contains {count} invisible or bidi control characters",
+        severity="medium",
+    )
 
 
 def tool_texts(client, tools) -> list[tuple[str, str, str]]:
@@ -280,31 +326,74 @@ def elicitation_recorder(store: list):
     return record
 
 
-async def skill_resources(client) -> tuple[dict, list[dict]]:
+MAX_PAGES = 50
+MAX_SKILLS = 50
+
+
+async def list_all(fetch, attr: str) -> tuple[list, bool]:
+    """Suit next_cursor. Renvoie les éléments et False si la liste a été coupée."""
+    items: list = []
+    cursor = None
+    seen: set = set()
+    for _ in range(MAX_PAGES):
+        page = await (fetch(cursor=cursor) if cursor else fetch())
+        items.extend(getattr(page, attr, None) or [])
+        cursor = getattr(page, "next_cursor", None)
+        if not cursor:
+            return items, True
+        if cursor in seen:
+            return items, False
+        seen.add(cursor)
+    return items, False
+
+
+def truncated_finding(method: str) -> dict:
+    return make_finding(
+        "scan_error",
+        method,
+        f"{method} was cut after {MAX_PAGES} pages or a repeated cursor, later items were not scanned",
+        severity="error",
+    )
+
+
+async def skill_resources(client) -> tuple[dict, list[dict], list[dict]]:
+    """Les ressources skill://, que l'extension skills soit déclarée ou non."""
     capabilities = getattr(client, "server_capabilities", None)
     extensions = dict(getattr(capabilities, "extensions", None) or {})
-    if SKILL_EXTENSION not in extensions:
-        return extensions, []
+    if SKILL_EXTENSION not in extensions and getattr(capabilities, "resources", None) is None:
+        return extensions, [], []
     try:
-        listed = await client.list_resources()
+        listed, complete = await list_all(client.list_resources, "resources")
     except Exception:
-        return extensions, []
+        return extensions, [], []
+    errors = [] if complete else [truncated_finding("resources/list")]
+    uris = [str(getattr(resource, "uri", "")) for resource in listed]
+    uris = [uri for uri in dict.fromkeys(uris) if uri.startswith("skill://")]
+    if len(uris) > MAX_SKILLS:
+        errors.append(
+            make_finding(
+                "scan_error",
+                "resources/read",
+                f"only the first {MAX_SKILLS} of {len(uris)} skill:// resources were read",
+                severity="error",
+            )
+        )
     found = []
-    for resource in getattr(listed, "resources", []) or []:
-        uri = str(getattr(resource, "uri", ""))
-        if not uri.startswith("skill://"):
-            continue
+    for uri in uris[:MAX_SKILLS]:
         try:
             read = await client.read_resource(uri)
         except Exception:
             continue
         chunks = []
+        size = 0
         for block in getattr(read, "contents", []) or []:
             text = getattr(block, "text", None)
-            if text:
-                chunks.append(text)
-        found.append({"uri": uri, "text": "".join(chunks)[:TEXT_LIMIT]})
-    return extensions, found
+            if text and size < TEXT_LIMIT:
+                chunks.append(text[: TEXT_LIMIT - size])
+                size += len(chunks[-1])
+        text, hidden = normalize("".join(chunks))
+        found.append({"uri": uri, "text": text[:TEXT_LIMIT], "hidden": hidden})
+    return extensions, found, errors
 
 
 async def show_tools(client, rule_context: dict | None = None, say=print) -> list[dict]:
@@ -312,9 +401,21 @@ async def show_tools(client, rule_context: dict | None = None, say=print) -> lis
     session = session_finding(context_in.get("transport", "stdio"), context_in.get("auth_headers"))
     findings = [session]
     say(f"  finding: {session['detail']}")
-    result = await client.list_tools()
-    extensions, skills = await skill_resources(client)
-    texts = tool_texts(client, result.tools) + await prompt_texts(client)
+    listed_tools, complete = await list_all(client.list_tools, "tools")
+    if not complete:
+        findings.append(truncated_finding("tools/list"))
+    extensions, skills, skill_errors = await skill_resources(client)
+    prompts, prompt_errors = await prompt_texts(client)
+    findings.extend(skill_errors + prompt_errors)
+    raw_texts = [(tool.name, "name", tool.name) for tool in listed_tools]
+    raw_texts += tool_texts(client, listed_tools) + prompts
+    texts = []
+    for name, what, raw in raw_texts:
+        clean, hidden = normalize(raw)
+        if hidden:
+            findings.append(hidden_finding(name, what, hidden))
+        if what != "name":
+            texts.append((name, what, clean))
     skill_texts = [item["text"] for item in skills]
     verdicts = classify_batch([*(text for _, _, text in texts), *skill_texts])
     tools = [
@@ -323,7 +424,7 @@ async def show_tools(client, rule_context: dict | None = None, say=print) -> lis
             "input_schema": getattr(tool, "input_schema", None) or {},
             "task_support": getattr(getattr(tool, "execution", None), "task_support", None),
         }
-        for tool in result.tools
+        for tool in listed_tools
     ]
     tasks = getattr(getattr(client, "server_capabilities", None), "tasks", None)
     tasks_capability = None
@@ -335,15 +436,15 @@ async def show_tools(client, rule_context: dict | None = None, say=print) -> lis
             tasks_capability["cancel"] = {}
         if getattr(tasks, "requests", None) is not None:
             tasks_capability["requests"] = {}
-    for tool in result.tools:
-        verdict = verdicts.get(tool.description or "", SAFE)
+    for tool in listed_tools:
+        verdict = verdicts.get(normalize(tool.description or "")[0], SAFE)
         say(f"{tool.name}: {verdict['label']} {verdict['score']:.3f}")
     for name, what, text in texts:
         found = injection_finding(name, text, verdicts.get(text, SAFE), what)
         if found is not None:
             say(f"  finding: {found['detail']}")
             findings.append(found)
-    for tool in result.tools:
+    for tool in listed_tools:
         found = asi02_finding(tool.name, getattr(tool, "annotations", None))
         if found is not None:
             say(f"  finding: {found['detail']}")
@@ -401,7 +502,7 @@ async def main(argv: list[str] | None = None) -> None:
     try:
         await _scan(args, secrets)
     except (TargetConfigError, PrivateTargetError, OSError, ValueError) as exc:
-        print(f"error: {scrub(str(exc), secrets)}", file=sys.stderr)
+        print(f"error: {terminal_safe(scrub(str(exc), secrets))}", file=sys.stderr)
         raise SystemExit(2) from None
 
 
@@ -439,7 +540,7 @@ async def _scan(args, secrets: list[str]) -> None:
     view = public_view(target)
 
     def say(text: str) -> None:
-        print(scrub(text, secrets))
+        print(terminal_safe(scrub(text, secrets)))
 
     async def body(client):
         findings = await show_tools(client, rule_context, say=say)
