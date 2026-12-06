@@ -3,7 +3,6 @@
 import ipaddress
 import json
 import re
-import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -438,30 +437,51 @@ def _inside(path: Path, sandbox: Path) -> bool:
     return True
 
 
-def _resolved_command(target: StdioTarget) -> Path:
-    raw = Path(target.command)
-    base = Path(target.cwd).expanduser() if target.cwd else Path.cwd()
-    candidate = raw if raw.is_absolute() else base / raw
-    if raw.is_absolute() or candidate.exists():
-        return candidate.resolve()
-    found = shutil.which(target.command)
-    if found:
-        return Path(found).resolve()
-    return candidate.resolve()
+BLOCKED_ENV_KEYS = frozenset({"PATH"})
+BLOCKED_ENV_PREFIXES = ("LD_", "DYLD_")
+
+
+def _refuse_active(reason: str) -> None:
+    print(f"active mode refused: {reason}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def _arg_escapes(arg: str, cwd: Path, sandbox: Path) -> bool:
+    value = arg.partition("=")[2] if arg.startswith("-") and "=" in arg else arg
+    if "://" in value:
+        return True
+    if not (value.startswith(("/", "~", ".")) or "/" in value):
+        return False
+    path = Path(value).expanduser()
+    return not _inside(path if path.is_absolute() else cwd / path, sandbox)
 
 
 def require_active_local(target: Target, root: Path) -> None:
-    """--active ne tourne que si command et cwd sont dans sandbox/, jamais en HTTP."""
+    """--active ne tourne qu'avec un serveur stdio dont command, cwd et chemins d'args restent dans sandbox/.
+
+    Les chemins sont résolus comme le fera exec : relatifs à cwd, sans expansion de ~ ni recherche
+    dans PATH. sandbox/ n'est pas une isolation : le serveur garde les droits de l'utilisateur.
+    """
     sandbox = (root / "sandbox").resolve()
-    command = _resolved_command(target) if isinstance(target, StdioTarget) else None
-    if isinstance(target, StdioTarget) and target.cwd:
-        cwd = Path(target.cwd).expanduser().resolve()
-    else:
-        cwd = Path.cwd().resolve()
-    if command is None or not _inside(command, sandbox) or not _inside(cwd, sandbox):
-        print(
-            "active mode only runs a stdio server whose command and cwd resolve inside sandbox/",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
+    if not isinstance(target, StdioTarget):
+        _refuse_active("only a stdio server inside sandbox/ can be probed, never an HTTP server")
+    cwd = Path(target.cwd).resolve() if target.cwd else Path.cwd().resolve()
+    if not _inside(cwd, sandbox):
+        _refuse_active("cwd must resolve inside sandbox/")
+    if "/" not in target.command:
+        _refuse_active("command must be a path such as ./server, a bare name is looked up in PATH")
+    command = Path(target.command)
+    command = command if command.is_absolute() else cwd / command
+    if not _inside(command, sandbox) or not command.resolve().is_file():
+        _refuse_active("command must resolve to a file inside sandbox/")
+    blocked = sorted(
+        key
+        for key in target.env or {}
+        if key.upper() in BLOCKED_ENV_KEYS or key.upper().startswith(BLOCKED_ENV_PREFIXES)
+    )
+    if blocked:
+        _refuse_active(f"env cannot set {', '.join(blocked)}")
+    for index, arg in enumerate(target.args):
+        if _arg_escapes(arg, cwd, sandbox):
+            _refuse_active(f"args[{index}] points outside sandbox/")
 
