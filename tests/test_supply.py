@@ -20,6 +20,7 @@ def test_scanner_image_uses_the_pinned_model_offline():
     assert f"MODEL_REVISION={MODEL_REVISION}" in dockerfile
     assert "HF_HUB_OFFLINE=1" in dockerfile
     assert "--require-hashes" in dockerfile
+    assert 'chmod -R a+rX "${HF_HOME}"' in dockerfile
     assert re.fullmatch(r"[0-9a-f]{40}", MODEL_REVISION)
 
 
