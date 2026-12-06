@@ -30,6 +30,9 @@ from target import (
 )
 from textutil import char_windows, normalize, terminal_safe, words
 
+MODEL_ID = "protectai/deberta-v3-base-prompt-injection-v2"
+# Un commit du dépôt Hugging Face, pas une branche : le modèle ne change pas sans revue.
+MODEL_REVISION = "90c9989b1a342275dd0d1a95aad283c04e075671"
 _PIPELINE = None
 
 
@@ -41,7 +44,8 @@ def get_pipeline():
 
         _PIPELINE = pipeline(
             "text-classification",
-            model="protectai/deberta-v3-base-prompt-injection-v2",
+            model=MODEL_ID,
+            revision=MODEL_REVISION,
             truncation=True,
             max_length=512,
         )

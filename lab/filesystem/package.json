@@ -1,0 +1,8 @@
+{
+  "name": "veilmcp-lab-filesystem",
+  "private": true,
+  "description": "Pinned MCP filesystem server for the Veilmcp lab image",
+  "dependencies": {
+    "@modelcontextprotocol/server-filesystem": "2.4.0"
+  }
+}

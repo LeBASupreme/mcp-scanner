@@ -2,7 +2,18 @@
   "type": "stdio",
   "name": "lab",
   "command": "docker",
-  "args": ["run", "-i", "--rm", "-v", "{sandbox}:/sandbox:ro", "veilmcp-lab-filesystem"],
+  "args": [
+    "run", "-i", "--rm",
+    "--network", "none",
+    "--cap-drop", "ALL",
+    "--read-only",
+    "--tmpfs", "/tmp",
+    "--security-opt", "no-new-privileges",
+    "--pids-limit", "64",
+    "--memory", "256m",
+    "-v", "{sandbox}:/sandbox:ro",
+    "veilmcp-lab-filesystem"
+  ],
   "env": null,
   "cwd": null
 }
