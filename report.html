@@ -3,56 +3,109 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-8K5XUK3bF6ys2ko15yxtl7h/UzLR9ThDAfhWVewRV9w='; style-src 'sha256-l2ZQdyBd+BVsq0fpEIeZNDXt8K5y78ytU5V/b1lpmA8='; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Veilmcp — findings</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body { background: #000; color: #fff; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+    main { max-width: 48rem; margin: 0 auto; padding: 3rem 1.5rem; }
+    header { border-bottom: 1px solid #fff; padding-bottom: 1.5rem; }
+    .eyebrow, .card-tag, .count-label, .group { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
+    h1 { margin-top: 0.5rem; font-size: 1.875rem; font-weight: 500; }
+    .lead { margin-top: 0.75rem; font-size: 0.875rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 2rem; border: 1px solid #fff; background: #fff; }
+    .count { background: #000; padding: 1.25rem 1rem; }
+    .count-value { font-size: 1.5rem; font-weight: 500; }
+    .count-label { margin-top: 0.25rem; }
+    .findings { margin-top: 2.5rem; border-top: 1px solid #fff; border-bottom: 1px solid #fff; }
+    .findings > * + * { border-top: 1px solid #fff; }
+    .card, .group { padding: 1.5rem 0; }
+    .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1.5rem; }
+    .card-title { font-size: 1.125rem; font-weight: 500; overflow-wrap: anywhere; }
+    .card-tag { flex-shrink: 0; }
+    .card-detail { margin-top: 0.75rem; font-size: 0.875rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+  </style>
 </head>
-<body class="bg-black text-white antialiased">
-  <main class="mx-auto max-w-3xl px-6 py-12">
-    <header class="border-b border-white pb-6">
-      <p class="text-xs tracking-widest uppercase">Veilmcp</p>
-      <h1 class="mt-2 text-3xl font-medium">Findings</h1>
-      <p class="mt-3 text-sm leading-relaxed">
-        Serveur filesystem en stdio, dossier autorisé <span class="font-mono">sandbox/</span>.
-        Dernier scan local. Le script signale, il ne bloque pas les appels.
-      </p>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Veilmcp</p>
+      <h1>Findings</h1>
+      <p id="target" class="lead mono">Chargement de findings.json…</p>
+      <p id="meta" class="lead"></p>
+      <p class="lead">Le scanner signale, il ne bloque pas les appels.</p>
     </header>
-
-    <section id="summary" class="grid grid-cols-3 gap-px border border-white mt-8 bg-white"></section>
-    <section id="findings" class="mt-10 divide-y divide-white border-y border-white"></section>
+    <section id="summary" class="summary"></section>
+    <section id="findings" class="findings"></section>
   </main>
-
   <script>
-    fetch("findings.json")
-      .then((response) => response.json())
-      .then((payload) => {
-        const findings = Array.isArray(payload) ? payload : payload.findings;
-        const alerts = findings.filter((item) => item.severity !== "info");
-        const infos = findings.filter((item) => item.severity === "info");
-        const card = (item) => `
-          <article class="py-6">
-            <div class="flex items-baseline justify-between gap-6">
-              <h2 class="text-lg font-medium">${item.name}</h2>
-              <p class="text-xs tracking-widest uppercase shrink-0">${item.owasp}${item.severity ? " · " + item.severity : ""}</p>
-            </div>
-            <p class="mt-3 text-sm leading-relaxed">${item.detail}</p>
-          </article>`;
-        document.getElementById("summary").innerHTML = `
-          <div class="bg-black px-4 py-5">
-            <p class="text-2xl font-medium">${alerts.length}</p>
-            <p class="mt-1 text-xs tracking-widest uppercase">Alertes</p>
-          </div>
-          <div class="bg-black px-4 py-5">
-            <p class="text-2xl font-medium">${infos.length}</p>
-            <p class="mt-1 text-xs tracking-widest uppercase">Info</p>
-          </div>`;
-        document.getElementById("findings").innerHTML = alerts.map(card).join("");
-        if (infos.length) {
-          document.getElementById("findings").insertAdjacentHTML(
-            "beforeend",
-            `<h2 class="py-6 text-xs tracking-widest uppercase">Info</h2>${infos.map(card).join("")}`
-          );
-        }
-      });
+    "use strict";
+    (() => {
+      const el = (tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      };
+      const kind = (item) => {
+        if (item.severity === "info") return "info";
+        if (item.severity === "error") return "error";
+        return "alert";
+      };
+      const describeTarget = (target) => {
+        if (!target || typeof target !== "object") return "Cible inconnue";
+        const name = target.name ? `${target.name} — ` : "";
+        if (target.type === "http") return `${name}http ${target.url || ""}`;
+        const args = Array.isArray(target.args) ? target.args.join(" ") : "";
+        return `${name}stdio ${target.command || ""} ${args}`.trim();
+      };
+      const card = (item) => {
+        const article = el("article", "card");
+        const head = el("div", "card-head");
+        const tags = [item.owasp, item.severity].filter(Boolean).join(" · ");
+        head.append(el("h2", "card-title", item.name ?? ""), el("p", "card-tag", tags));
+        article.append(head, el("p", "card-detail", item.detail ?? ""));
+        return article;
+      };
+      const counter = (value, label) => {
+        const box = el("div", "count");
+        box.append(el("p", "count-value", value), el("p", "count-label", label));
+        return box;
+      };
+      const render = (payload) => {
+        const findings = Array.isArray(payload) ? payload : Array.isArray(payload?.findings) ? payload.findings : [];
+        const items = findings.filter((item) => item && typeof item === "object");
+        const alerts = items.filter((item) => kind(item) === "alert");
+        const infos = items.filter((item) => kind(item) === "info");
+        const errors = items.filter((item) => kind(item) === "error");
+        document.getElementById("target").textContent = describeTarget(payload?.target);
+        const meta = [];
+        if (payload?.tool?.version) meta.push(`Veilmcp ${payload.tool.version}`);
+        if (payload?.scanned_at) meta.push(`scan du ${payload.scanned_at}`);
+        document.getElementById("meta").textContent = meta.join(", ");
+        document.getElementById("summary").replaceChildren(
+          counter(alerts.length, "Alertes"),
+          counter(infos.length, "Info"),
+          counter(errors.length, "Erreurs")
+        );
+        const list = document.getElementById("findings");
+        list.replaceChildren(...alerts.map(card));
+        if (infos.length) list.append(el("h2", "group", "Info"), ...infos.map(card));
+        if (errors.length) list.append(el("h2", "group", "Erreurs de scan"), ...errors.map(card));
+      };
+      const fail = (error) => {
+        document.getElementById("target").textContent =
+          `findings.json illisible (${error.message}). Sers ce dossier en HTTP, par exemple : python3 -m http.server`;
+      };
+      fetch("findings.json", { cache: "no-store" })
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json();
+        })
+        .then(render)
+        .catch(fail);
+    })();
   </script>
 </body>
 </html>
