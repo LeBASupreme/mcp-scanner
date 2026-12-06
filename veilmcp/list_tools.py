@@ -175,7 +175,7 @@ def allowed_dir() -> Path:
     load_dotenv()
     raw = os.environ.get("MCP_ALLOWED_DIR", "").strip()
     if not raw:
-        raise ValueError("MCP_ALLOWED_DIR is not set")
+        raise ValueError("MCP_ALLOWED_DIR is not set, copy .env.example to .env or pass --target")
     path = Path(raw).expanduser().resolve()
     if path == Path("/") or path == Path.home():
         raise ValueError("MCP_ALLOWED_DIR cannot be / or the home directory")
