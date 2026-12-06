@@ -1,6 +1,9 @@
-# Rapport Veilmcp
+# Exemple de rapport Veilmcp
 
-- Cible : `npx -y @modelcontextprotocol/server-filesystem@2.4.0 sandbox/` (stdio, le serveur du labo)
+Rapport d'exemple, rédigé à partir d'un scan réel. Le scanner ne le régénère pas : il écrit `findings.json`, que `report.html` affiche.
+
+- Cible : le labo, l'image `veilmcp-lab-filesystem` (serveur filesystem `2.4.0` en stdio, `sandbox/` en lecture seule)
+- Commande : `cp .env.example .env && docker build -t veilmcp-lab-filesystem lab/filesystem && uv run python main.py`
 - Scanner : Veilmcp 0.1.0, modèle `protectai/deberta-v3-base-prompt-injection-v2` au commit `90c9989b`
 - Date : 2026-12-06
 - Résultat : 6 alertes (3 `high`, 3 `medium`), 2 infos, aucune erreur de scan

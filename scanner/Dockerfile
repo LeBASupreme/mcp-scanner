@@ -13,9 +13,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
 ENV HF_HOME=/opt/huggingface
+# huggingface_hub écrit son cache trees/ en 0600 : sans chmod, l'utilisateur du scan ne peut pas le lire.
 RUN python -c "from huggingface_hub import snapshot_download; \
 snapshot_download('${MODEL_ID}', revision='${MODEL_REVISION}', \
-allow_patterns=['*.json', 'model.safetensors', 'spm.model'], ignore_patterns=['onnx/*'])"
+allow_patterns=['*.json', 'model.safetensors', 'spm.model'], ignore_patterns=['onnx/*'])" \
+    && chmod -R a+rX "${HF_HOME}"
 
 # Le code et le modèle restent à root, en lecture seule pour l'utilisateur du scan.
 COPY main.py ./

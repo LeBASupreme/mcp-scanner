@@ -31,9 +31,12 @@ Le modèle `protectai/deberta-v3-base-prompt-injection-v2` est épinglé sur un 
 ## Lancement
 
 ```bash
+cp .env.example .env
 docker build -t veilmcp-lab-filesystem lab/filesystem
 uv run python main.py
 ```
+
+`.env` fixe `MCP_ALLOWED_DIR=sandbox`. Le scanner refuse de lancer le labo sans lui, ou s'il désigne un autre dossier que `sandbox/` du projet.
 
 Sans `--target`, le scanner lance le labo : l'image `veilmcp-lab-filesystem`, qui sert `sandbox/` en lecture seule avec le serveur filesystem `2.4.0`. Les dépendances npm du labo sont verrouillées (`lab/filesystem/package-lock.json`) et installées par `npm ci --ignore-scripts`. Le conteneur tourne avec l'utilisateur `node`, sans réseau, sans capability, avec une racine en lecture seule, `no-new-privileges`, 64 processus et 256 Mo au plus (`examples/lab-filesystem.json`).
 
@@ -73,7 +76,9 @@ Pour lire le rapport dans un navigateur, sers le dossier qui contient `findings.
 python3 -m http.server --bind 127.0.0.1 8000
 ```
 
-puis ouvre `http://127.0.0.1:8000/report.html`. La page n'a ni CDN ni `innerHTML` : chaque valeur du serveur scanné est insérée comme texte, et une CSP n'autorise que son propre script et son propre style.
+puis ouvre `http://127.0.0.1:8000/report.html`. La page n'a ni CDN ni `innerHTML` : chaque valeur du serveur scanné est insérée comme texte, et une CSP n'autorise que son propre script et son propre style. Avec `--output out/findings.json`, copie d'abord la page à côté : `cp report.html out/`.
+
+`report.html` fait partie du code : c'est la page qui lit `findings.json`, et `tests/test_report.py` la vérifie. `findings.json` n'est jamais suivi par Git. [`examples/rapport-lab-filesystem.md`](examples/rapport-lab-filesystem.md) est un exemple de rapport rédigé à partir d'un scan réel du labo, avec le correctif de chaque finding.
 
 ## Sévérités
 
