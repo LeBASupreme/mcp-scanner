@@ -61,5 +61,5 @@ def run(context: dict) -> list[dict]:
             reasons.append(f"{hidden} hidden characters")
         if not reasons:
             continue
-        findings.append(make_finding("ASI05", uri, f"{uri} {', '.join(reasons)}"))
+        findings.append(make_finding("ASI05", uri, f"{uri} {', '.join(reasons)}", severity="high"))
     return findings

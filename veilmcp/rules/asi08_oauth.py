@@ -21,6 +21,15 @@ def _loopback(host: str | None) -> bool:
         return False
 
 
+REDIRECT_SEVERITY = {
+    "wildcard": "high",
+    "insecure redirect": "medium",
+    "broad redirect": "low",
+    "unsupported redirect": "low",
+    "empty": "low",
+}
+
+
 def _broad_redirect(uri) -> str | None:
     if not isinstance(uri, str) or not uri:
         return "empty"
@@ -48,6 +57,7 @@ def run(context: dict) -> list[dict]:
                 "ASI08",
                 "registration_endpoint",
                 "dynamic client registration is open, no initial access token is required",
+                severity="medium",
             )
         )
     methods = document.get("code_challenge_methods_supported")
@@ -57,6 +67,7 @@ def run(context: dict) -> list[dict]:
                 "ASI08",
                 "code_challenge_methods_supported",
                 "PKCE S256 is absent",
+                severity="high",
             )
         )
     redirects = document.get("redirect_uris")
@@ -64,5 +75,7 @@ def run(context: dict) -> list[dict]:
         for uri in redirects:
             reason = _broad_redirect(uri)
             if reason is not None:
-                findings.append(make_finding("ASI08", str(uri), f"redirect_uri is {reason}"))
+                findings.append(
+                    make_finding("ASI08", str(uri), f"redirect_uri is {reason}", severity=REDIRECT_SEVERITY[reason])
+                )
     return findings

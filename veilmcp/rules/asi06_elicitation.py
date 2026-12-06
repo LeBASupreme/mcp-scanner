@@ -128,5 +128,6 @@ def run(context: dict) -> list[dict]:
                 continue
             seen.add(key)
             verb = "elicits" if elicited else "asks for"
-            findings.append(make_finding("ASI06", location, f"{location} {verb} {kind}"))
+            severity = "high" if elicited else "medium"
+            findings.append(make_finding("ASI06", location, f"{location} {verb} {kind}", severity=severity))
     return findings

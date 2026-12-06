@@ -97,4 +97,4 @@ def test_hostile_findings_render_as_text(tmp_path):
     assert "script" not in rendered["created"]
     assert PAYLOAD in rendered["findings"]
     assert PAYLOAD in rendered["target"]
-    assert rendered["summary"] == "1Alertes1Info1Erreurs"
+    assert rendered["summary"] == "1Alerts1Info1Errors"

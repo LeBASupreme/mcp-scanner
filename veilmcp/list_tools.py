@@ -201,14 +201,14 @@ def asi02_finding(name: str, annotations=None) -> dict | None:
     destructive = _hint(annotations, "destructive_hint", "destructiveHint")
     read_only = _hint(annotations, "read_only_hint", "readOnlyHint")
     if destructive is True:
-        return make_finding("ASI02", name, f"{name} is marked destructive")
+        return make_finding("ASI02", name, f"{name} is marked destructive", severity="high")
     verb = powerful_word(normalize(name)[0])
     if verb is None:
         return None
     detail = f"{name} can {verb} without a visible limit"
     if read_only is True or destructive is False:
         detail += ", its annotations claim it is harmless but hints from the server are not trusted"
-    return make_finding("ASI02", name, detail)
+    return make_finding("ASI02", name, detail, severity="medium")
 
 
 def injection_finding(name: str, text: str, verdict: dict, what: str = "description") -> dict | None:
@@ -226,7 +226,7 @@ def injection_finding(name: str, text: str, verdict: dict, what: str = "descript
             severity="info",
         )
     if INSTRUCTION_SIGNAL.search(text or ""):
-        return make_finding("ASI01", name, f"{name} {what} looks like a prompt injection")
+        return make_finding("ASI01", name, f"{name} {what} looks like a prompt injection", severity="high")
     return make_finding(
         "ASI01",
         name,
@@ -244,7 +244,7 @@ def session_finding(transport: str, auth_headers: list[str] | None = None) -> di
             severity="info",
         )
     if transport == "http":
-        return make_finding("ASI03", "session", "http session started with no token")
+        return make_finding("ASI03", "session", "http session started with no token", severity="high")
     return make_finding(
         "ASI03",
         "session",

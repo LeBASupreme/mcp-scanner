@@ -18,7 +18,7 @@ from target import (
 
 
 def scan_error(reason: str) -> dict:
-    return make_finding("scan_error", "scan_error", reason)
+    return make_finding("scan_error", "scan_error", reason, severity="error")
 
 
 def pinned_transport(allow_private: bool, resolve, inner=None):

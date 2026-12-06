@@ -20,7 +20,7 @@ def test_password_and_card_are_flagged():
     names = {item["name"] for item in findings}
     assert "pay.anyOf[0].password" in names
     assert "pay.anyOf[0].card_number" in names
-    assert all("severity" not in item for item in findings)
+    assert {item["severity"] for item in findings} == {"medium"}
 
 
 def test_sandbox_filename_is_clean():
@@ -105,3 +105,4 @@ def test_schemas_requested_during_the_session_are_flagged():
     findings = run(context)
     assert [item["name"] for item in findings] == ["elicitation[0].password"]
     assert "elicits" in findings[0]["detail"]
+    assert findings[0]["severity"] == "high"

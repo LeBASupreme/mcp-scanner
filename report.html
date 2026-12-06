@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-8K5XUK3bF6ys2ko15yxtl7h/UzLR9ThDAfhWVewRV9w='; style-src 'sha256-l2ZQdyBd+BVsq0fpEIeZNDXt8K5y78ytU5V/b1lpmA8='; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-Gnemh26d83mzsaKaAmewcho7tlmjuNechmBlTsfCaow='; style-src 'sha256-l2ZQdyBd+BVsq0fpEIeZNDXt8K5y78ytU5V/b1lpmA8='; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Veilmcp — findings</title>
   <style>
     * { box-sizing: border-box; margin: 0; }
@@ -32,9 +32,9 @@
     <header>
       <p class="eyebrow">Veilmcp</p>
       <h1>Findings</h1>
-      <p id="target" class="lead mono">Chargement de findings.json…</p>
+      <p id="target" class="lead mono">Loading findings.json…</p>
       <p id="meta" class="lead"></p>
-      <p class="lead">Le scanner signale, il ne bloque pas les appels.</p>
+      <p class="lead">The scanner reports, it does not block calls.</p>
     </header>
     <section id="summary" class="summary"></section>
     <section id="findings" class="findings"></section>
@@ -50,11 +50,11 @@
       };
       const kind = (item) => {
         if (item.severity === "info") return "info";
-        if (item.severity === "error") return "error";
+        if (item.severity === "error" || item.owasp === "scan_error") return "error";
         return "alert";
       };
       const describeTarget = (target) => {
-        if (!target || typeof target !== "object") return "Cible inconnue";
+        if (!target || typeof target !== "object") return "Unknown target";
         const name = target.name ? `${target.name} — ` : "";
         if (target.type === "http") return `${name}http ${target.url || ""}`;
         const args = Array.isArray(target.args) ? target.args.join(" ") : "";
@@ -76,27 +76,30 @@
       const render = (payload) => {
         const findings = Array.isArray(payload) ? payload : Array.isArray(payload?.findings) ? payload.findings : [];
         const items = findings.filter((item) => item && typeof item === "object");
-        const alerts = items.filter((item) => kind(item) === "alert");
+        const rank = { high: 0, medium: 1, low: 2 };
+        const alerts = items
+          .filter((item) => kind(item) === "alert")
+          .sort((a, b) => (rank[a.severity] ?? 0) - (rank[b.severity] ?? 0));
         const infos = items.filter((item) => kind(item) === "info");
         const errors = items.filter((item) => kind(item) === "error");
         document.getElementById("target").textContent = describeTarget(payload?.target);
         const meta = [];
         if (payload?.tool?.version) meta.push(`Veilmcp ${payload.tool.version}`);
-        if (payload?.scanned_at) meta.push(`scan du ${payload.scanned_at}`);
+        if (payload?.scanned_at) meta.push(`scanned at ${payload.scanned_at}`);
         document.getElementById("meta").textContent = meta.join(", ");
         document.getElementById("summary").replaceChildren(
-          counter(alerts.length, "Alertes"),
+          counter(alerts.length, "Alerts"),
           counter(infos.length, "Info"),
-          counter(errors.length, "Erreurs")
+          counter(errors.length, "Errors")
         );
         const list = document.getElementById("findings");
         list.replaceChildren(...alerts.map(card));
         if (infos.length) list.append(el("h2", "group", "Info"), ...infos.map(card));
-        if (errors.length) list.append(el("h2", "group", "Erreurs de scan"), ...errors.map(card));
+        if (errors.length) list.append(el("h2", "group", "Scan errors"), ...errors.map(card));
       };
       const fail = (error) => {
         document.getElementById("target").textContent =
-          `findings.json illisible (${error.message}). Sers ce dossier en HTTP, par exemple : python3 -m http.server`;
+          `Cannot read findings.json (${error.message}). Serve this folder over HTTP, for example: python3 -m http.server`;
       };
       fetch("findings.json", { cache: "no-store" })
         .then((response) => {

@@ -48,6 +48,7 @@ def run(context: dict) -> list[dict]:
                 "ASI04",
                 location or "config",
                 f"{kind} at {location} prefix {prefix}",
+                severity="high",
             )
         )
     return findings

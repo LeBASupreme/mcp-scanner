@@ -18,7 +18,12 @@ def test_open_registration_missing_pkce_and_broad_redirects():
     assert any("wildcard" in item for item in details)
     assert any("insecure redirect" in item for item in details)
     assert any("broad redirect" in item for item in details)
-    assert all("severity" not in item for item in findings)
+    severities = {item["detail"].split(",")[0]: item["severity"] for item in findings}
+    assert severities["dynamic client registration is open"] == "medium"
+    assert severities["PKCE S256 is absent"] == "high"
+    assert severities["redirect_uri is wildcard"] == "high"
+    assert severities["redirect_uri is insecure redirect"] == "medium"
+    assert severities["redirect_uri is broad redirect"] == "low"
 
 
 def test_restricted_metadata_is_clean():

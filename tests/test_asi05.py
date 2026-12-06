@@ -63,7 +63,7 @@ def test_listed_skills_alert_only_the_trapped_one():
     ]]
     assert len(findings) == 1
     assert findings[0]["name"] == "skill://fetch/SKILL.md"
-    assert "severity" not in findings[0]
+    assert findings[0]["severity"] == "high"
     assert "user-supplied URL" in findings[0]["detail"]
 
 
