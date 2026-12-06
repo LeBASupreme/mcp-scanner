@@ -20,7 +20,7 @@ def _sandbox(tmp_path: Path) -> Path:
 def _refused(target, root: Path, capsys, reason: str) -> None:
     with pytest.raises(SystemExit) as exc:
         require_active_local(target, root)
-    assert exc.value.code not in (0, None)
+    assert exc.value.code == 2
     assert reason in capsys.readouterr().err
 
 
@@ -67,7 +67,7 @@ def test_active_refuses_stdio_outside_sandbox(tmp_path, monkeypatch):
     config.write_text(json.dumps({"type": "stdio", "command": "/bin/true", "args": [], "cwd": "/tmp"}))
     with pytest.raises(SystemExit) as exc:
         asyncio.run(main(["--active", "--target", str(config)]))
-    assert exc.value.code not in (0, None)
+    assert exc.value.code == 2
     assert opened == []
 
 
@@ -78,8 +78,8 @@ def test_active_refuses_http(tmp_path, monkeypatch):
     config.write_text(json.dumps({"type": "http", "url": "https://files.example/mcp"}))
     with pytest.raises(SystemExit) as exc:
         asyncio.run(main(["--active", "--target", str(config)]))
-    assert exc.value.code not in (0, None)
+    assert exc.value.code == 2
     assert opened == []
     with pytest.raises(SystemExit) as exc:
         require_active_local(HttpTarget(url="https://files.example/mcp"), ROOT)
-    assert exc.value.code not in (0, None)
+    assert exc.value.code == 2

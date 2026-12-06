@@ -66,6 +66,18 @@ def test_errors_are_scrubbed(monkeypatch):
     assert "super-secret-value" not in findings[0]["detail"]
 
 
+def test_server_stderr_is_scrubbed_and_escaped(capsys):
+    import sys
+
+    script = "import sys; sys.stderr.write('banner \\x1b[2J key=TOPSECRET-123\\n'); sys.stderr.flush()"
+    target = StdioTarget(command=sys.executable, args=["-c", script], env={"API_TOKEN": "TOPSECRET-123"})
+    findings = asyncio.run(run_bounded(target, ScanLimits(startup=10, request=5, scan=5), lambda client: None))
+    assert findings[0]["owasp"] == "scan_error"
+    err = capsys.readouterr().err
+    assert "server: banner \\u001b[2J key=***" in err
+    assert "TOPSECRET-123" not in err and "\x1b" not in err
+
+
 def test_elicitation_callback_reaches_open_client(monkeypatch):
     calls = _patch_open(monkeypatch, _Slow())
 

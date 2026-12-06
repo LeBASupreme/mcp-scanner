@@ -436,6 +436,8 @@ def check_http_target(target: HttpTarget, *, allow_private: bool = False, resolv
     """Valide l'URL et refuse d'envoyer des identifiants en http:// vers une adresse publique."""
     addresses = checked_addresses(target.url, allow_private=allow_private, resolve=resolve)
     names = sensitive_headers(target.headers)
+    if redact_url(target.url)[1]:
+        names.append("URL credentials")
     if names and urlparse(target.url).scheme == "http" and any(_is_public(_as_ip(item)) for item in addresses):
         raise InsecureTargetError(f"refusing to send {', '.join(names)} over http:// to a public address, use https://")
     return addresses
@@ -455,7 +457,7 @@ BLOCKED_ENV_PREFIXES = ("LD_", "DYLD_")
 
 def _refuse_active(reason: str) -> None:
     print(f"active mode refused: {reason}", file=sys.stderr)
-    raise SystemExit(1)
+    raise SystemExit(2)
 
 
 def _arg_escapes(arg: str, cwd: Path, sandbox: Path) -> bool:

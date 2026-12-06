@@ -99,6 +99,10 @@ def test_credentials_over_cleartext_http_to_a_public_address_are_refused():
         )
     with pytest.raises(InsecureTargetError, match="X-Api-Key"):
         check_http_target(HttpTarget(url="http://files.example/mcp", headers={"X-Api-Key": "abc"}), resolve=_public)
+    for url in ("http://files.example/mcp?api_key=abcd1234", "http://user:hunter2@files.example/mcp"):
+        with pytest.raises(InsecureTargetError, match="URL credentials"):
+            check_http_target(HttpTarget(url=url), resolve=_public)
+    check_http_target(HttpTarget(url="https://files.example/mcp?api_key=abcd1234"), resolve=_public)
     check_http_target(
         HttpTarget(url="https://files.example/mcp", headers={"Authorization": "Bearer abc"}),
         resolve=_public,
