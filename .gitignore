@@ -18,3 +18,6 @@ wheels/
 # Scan output
 findings.json
 .findings-*.json
+
+# Rust build
+rust/target/

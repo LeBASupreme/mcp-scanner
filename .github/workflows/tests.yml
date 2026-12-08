@@ -33,6 +33,10 @@ jobs:
         run: uv run --locked ruff check main.py veilmcp tests
       - name: Test without the model
         run: uv run --locked pytest -q
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check Rust
+        working-directory: rust
+        run: cargo check
 
   audit:
     runs-on: ubuntu-latest
