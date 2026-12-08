@@ -30,7 +30,7 @@ jobs:
           uv export --locked --format requirements-txt --no-default-groups --group model \
             --no-emit-project --emit-index-url --no-header | diff - requirements.txt
       - name: Lint
-        run: uv run --locked ruff check main.py veilmcp tests
+        run: uv run --locked ruff check main.py veilmcp tests sandbox/bench-v2.7.0
       - name: Test without the model
         run: uv run --locked pytest -q
 
