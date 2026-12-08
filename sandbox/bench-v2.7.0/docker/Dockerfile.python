@@ -1,0 +1,44 @@
+# python:3.12-slim-bookworm, the same digest as scanner/Dockerfile.
+# WITH_GIT=1 installs distro git and a tiny repository the git server can open.
+# The repository is copied to /tmp at start so a read-only root can still run git.
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+
+ARG WITH_GIT=0
+
+RUN groupadd --gid 10001 bench \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin bench \
+    && if [ "$WITH_GIT" = "1" ]; then \
+         apt-get update \
+         && apt-get install -y --no-install-recommends git \
+         && rm -rf /var/lib/apt/lists/*; \
+       fi
+
+WORKDIR /opt/bench
+COPY requirements.txt .
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
+    && mkdir -p /srv/repo \
+    && chown bench:bench /srv/repo \
+    && printf '%s\n' \
+        '#!/bin/sh' \
+        'set -eu' \
+        'if [ -d /srv/repo/.git ]; then cp -a /srv/repo /tmp/repo; fi' \
+        'exec "$@"' \
+        > /usr/local/bin/bench-entry \
+    && chmod 755 /usr/local/bin/bench-entry
+
+USER bench
+ARG WITH_GIT=0
+RUN if [ "$WITH_GIT" = "1" ]; then \
+      git init -b main /srv/repo \
+      && git -C /srv/repo config user.email bench@localhost \
+      && git -C /srv/repo config user.name bench \
+      && printf 'hello\n' > /srv/repo/README \
+      && git -C /srv/repo add README \
+      && git -C /srv/repo commit -m init; \
+    fi
+
+ENV HOME=/tmp \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+ENTRYPOINT ["bench-entry"]

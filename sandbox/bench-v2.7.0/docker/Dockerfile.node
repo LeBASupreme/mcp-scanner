@@ -1,0 +1,18 @@
+# node:24-bookworm-slim, the same digest as lab/filesystem.
+# The published package already contains dist/, so install scripts stay off.
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+
+WORKDIR /opt/bench
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm cache clean --force \
+    && mkdir -p /data \
+    && printf 'hello\n' > /data/hello.txt \
+    && chown node:node /data/hello.txt
+
+ENV PATH="/opt/bench/node_modules/.bin:${PATH}" \
+    HOME=/tmp \
+    NODE_ENV=production
+
+USER node
+WORKDIR /data

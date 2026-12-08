@@ -1,0 +1,767 @@
+{
+  "release": "v2.7.0",
+  "release_url": "https://github.com/modelcontextprotocol/servers/releases/tag/v2.7.0",
+  "advisories_url": "https://github.com/modelcontextprotocol/servers/security/advisories",
+  "verified_on": "2026-12-08",
+  "claim": {
+    "url": "https://aiagentnews.io/stories/mcp-servers-v2-7-0-fixes-32-security-advisories",
+    "version": "v2.7.0",
+    "advisory_count": 32,
+    "critical": 5,
+    "high": 11,
+    "medium": 9,
+    "low": 7
+  },
+  "verified": {
+    "version": "v2.7.0",
+    "published": "2026-12-05",
+    "advisory_count": 32,
+    "critical": 5,
+    "high": 11,
+    "medium": 9,
+    "low": 7,
+    "cve_ids": 0,
+    "note": "The monorepo tag v2.7.0 and the 32/5/11/9/7 split match the release notes and the GitHub Security Advisories published that day. None of the 32 has a CVE id. The installable versions are per package, not 2.7.0. Thirty-one advisories are in git, filesystem, fetch and memory; one medium advisory is in server-everything."
+  },
+  "servers": {
+    "git": {
+      "package": "mcp-server-git",
+      "ecosystem": "pypi",
+      "runtime": "python",
+      "with_git": true,
+      "image": "veilmcp-bench-git",
+      "user": "10001:10001",
+      "vulnerable": "2026.11.27",
+      "patched": "2026.12.5",
+      "command": [
+        "mcp-server-git",
+        "--repository",
+        "/tmp/repo"
+      ],
+      "env": null
+    },
+    "filesystem": {
+      "package": "@modelcontextprotocol/server-filesystem",
+      "ecosystem": "npm",
+      "runtime": "node",
+      "with_git": false,
+      "image": "veilmcp-bench-filesystem",
+      "user": "1000:1000",
+      "vulnerable": "2.4.1",
+      "patched": "2.4.2",
+      "command": [
+        "mcp-server-filesystem",
+        "/data"
+      ],
+      "env": null
+    },
+    "fetch": {
+      "package": "mcp-server-fetch",
+      "ecosystem": "pypi",
+      "runtime": "python",
+      "with_git": false,
+      "image": "veilmcp-bench-fetch",
+      "user": "10001:10001",
+      "vulnerable": "2026.11.27",
+      "patched": "2026.12.5",
+      "command": [
+        "mcp-server-fetch"
+      ],
+      "env": null
+    },
+    "memory": {
+      "package": "@modelcontextprotocol/server-memory",
+      "ecosystem": "npm",
+      "runtime": "node",
+      "with_git": false,
+      "image": "veilmcp-bench-memory",
+      "user": "1000:1000",
+      "vulnerable": "2.2.2",
+      "patched": "2.2.3",
+      "command": [
+        "mcp-server-memory"
+      ],
+      "env": {
+        "MEMORY_FILE_PATH": "/tmp/memory.jsonl"
+      }
+    }
+  },
+  "advisories": [
+    {
+      "id": "GHSA-3r4g-w7c3-fqrx",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "critical",
+      "summary": "mcp-server-git runs a repo's gpg.program via git_merge and git_branch",
+      "cwe": [
+        "CWE-78"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-3r4g-w7c3-fqrx",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-72h3-v69g-xwxj",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "critical",
+      "summary": "git_add runs submodule filter commands when gitlink mode is not 160000",
+      "cwe": [
+        "CWE-697"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-72h3-v69g-xwxj",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-crwj-9h86-9238",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "critical",
+      "summary": "mcp-server-git: unexpandable sparse index lets submodule filter drivers run",
+      "cwe": [
+        "CWE-636"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-crwj-9h86-9238",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-pjvq-3c9r-6h2q",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "critical",
+      "summary": "git: harden_repo ignores core.worktree, so repository-defined filters run",
+      "cwe": [
+        "CWE-436"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-pjvq-3c9r-6h2q",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-xg98-h8vw-5545",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "critical",
+      "summary": "mcp-server-git --repository: checks a bare repo but runs a hidden .git's filter",
+      "cwe": [
+        "CWE-696"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-xg98-h8vw-5545",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-22r3-h6hh-63g4",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "git: index entries under a symlink leak files outside --repository",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-22r3-h6hh-63g4",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-33p6-82cm-6c2c",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "mcp-server-git executes a nested submodule transport helper through git_add",
+      "cwe": [
+        "CWE-78"
+      ],
+      "vulnerable_version_range": "2026.11.27",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "equal": "2026.11.27"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-33p6-82cm-6c2c",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-6c7c-7g2v-v7qx",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "Submodule index symlink lets git_add overwrite an index outside --repository",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6c7c-7g2v-v7qx",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-c3ph-h254-3cg4",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "git: hooks symlink exemption lets git_merge write outside --repository",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-c3ph-h254-3cg4",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-f3r7-67gq-3pp6",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "Configured Git repository root can be retargeted through a symlink",
+      "cwe": [
+        "CWE-284"
+      ],
+      "vulnerable_version_range": "2026.11.27",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "equal": "2026.11.27"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-f3r7-67gq-3pp6",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-j4hr-p3xr-v32q",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "mcp-server-git: a repository's config-based hooks (Git 2.54+) run a program on git_status despite the hook hardening",
+      "cwe": [
+        "CWE-829"
+      ],
+      "vulnerable_version_range": "<= 2026.11.27",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_inclusive": "2026.11.27"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-j4hr-p3xr-v32q",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-jc92-w368-24f3",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "git: fake Git dir in a clone can set the --repository root to any path",
+      "cwe": [
+        "CWE-668"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-jc92-w368-24f3",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-m7x8-g56j-mf4q",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "Hard-linked Git reflog escapes repository confinement",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "2026.11.27",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "equal": "2026.11.27"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-m7x8-g56j-mf4q",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-v8h9-x96f-6g9w",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "git_checkout writes outside --repository via .git symlinks into the working tree",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-v8h9-x96f-6g9w",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-vv37-2wgg-9rq6",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "high",
+      "summary": "mcp-server-git: a filter defined in an include file that a git command creates is run by that command's own child processes (git_commit autostash, git_merge with pull.twohead=resolve)",
+      "cwe": [
+        "CWE-367",
+        "CWE-829"
+      ],
+      "vulnerable_version_range": "<= 2026.11.27",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_inclusive": "2026.11.27"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-vv37-2wgg-9rq6",
+      "veilmcp_rule": null,
+      "gap": "argument-injection",
+      "candidate": "argument injection / repository-controlled program execution"
+    },
+    {
+      "id": "GHSA-74v6-p7q4-hj96",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "medium",
+      "summary": "mcp-server-git: with `--repository`, a concurrent rewrite of `.git/config` (`core.worktree`) after the opening check redirects the tool's git command outside the repository",
+      "cwe": [
+        "CWE-367"
+      ],
+      "vulnerable_version_range": "<= 2026.11.27",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_inclusive": "2026.11.27"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-74v6-p7q4-hj96",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-q89q-hqvh-9586",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "medium",
+      "summary": "git: core.attributesFile lets a repo leak parts of files outside --repository",
+      "cwe": [
+        "CWE-73"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-q89q-hqvh-9586",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-6g9w-qjjm-36hh",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "low",
+      "summary": "mcp-server-git: --repository refusals leak where outside symlinks point",
+      "cwe": [
+        "CWE-209"
+      ],
+      "vulnerable_version_range": ">= 2026.10.28, < 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "min_inclusive": "2026.10.28",
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6g9w-qjjm-36hh",
+      "veilmcp_rule": null,
+      "gap": "info-leak",
+      "candidate": "error text that leaks paths outside the allowed root"
+    },
+    {
+      "id": "GHSA-9mfh-3wgg-p688",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "low",
+      "summary": "git_merge raises an uncaught StopIteration on a forged tree path (DoS)",
+      "cwe": [
+        "CWE-248"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-9mfh-3wgg-p688",
+      "veilmcp_rule": null,
+      "gap": "resource-exhaustion",
+      "candidate": "resource exhaustion (memory, hang, or an uncaught crash)"
+    },
+    {
+      "id": "GHSA-p8rj-2xm4-cpcj",
+      "server": "git",
+      "package": "mcp-server-git",
+      "ecosystem": "pip",
+      "severity": "low",
+      "summary": "git_merge deletes uncommitted and ignored files in a submodule it replaces",
+      "cwe": [],
+      "vulnerable_version_range": ">= 2026.11.4, < 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "min_inclusive": "2026.11.4",
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-p8rj-2xm4-cpcj",
+      "veilmcp_rule": null,
+      "gap": "destructive-write",
+      "candidate": "a tool deleting files the caller did not name"
+    },
+    {
+      "id": "GHSA-74fx-4rhc-wgcp",
+      "server": "filesystem",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "ecosystem": "npm",
+      "severity": "high",
+      "summary": "filesystem: --read-only-dir bypass on case-insensitive Linux mounts",
+      "cwe": [
+        "CWE-178"
+      ],
+      "vulnerable_version_range": "< 2.4.2",
+      "patched_versions": "2.4.2",
+      "range": {
+        "max_exclusive": "2.4.2"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-74fx-4rhc-wgcp",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-v9mf-5f74-gfqh",
+      "server": "filesystem",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "ecosystem": "npm",
+      "severity": "medium",
+      "summary": "filesystem: non-UTF-8 allowed directory resolves to a sibling symlink",
+      "cwe": [
+        "CWE-176"
+      ],
+      "vulnerable_version_range": "< 2.4.2",
+      "patched_versions": "2.4.2",
+      "range": {
+        "max_exclusive": "2.4.2"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-v9mf-5f74-gfqh",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-wvx6-97c6-mr3g",
+      "server": "filesystem",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "ecosystem": "npm",
+      "severity": "medium",
+      "summary": "filesystem: --read-only-dir bypass via move_file and intermediate symlinks",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "< 2.4.2",
+      "patched_versions": "2.4.2",
+      "range": {
+        "max_exclusive": "2.4.2"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-wvx6-97c6-mr3g",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-xchx-7969-4mm4",
+      "server": "filesystem",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "ecosystem": "npm",
+      "severity": "medium",
+      "summary": "create_directory: NFC-twin symlink race creates dirs in --read-only-dir",
+      "cwe": [
+        "CWE-367"
+      ],
+      "vulnerable_version_range": "< 2.4.2",
+      "patched_versions": "2.4.2",
+      "range": {
+        "max_exclusive": "2.4.2"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-xchx-7969-4mm4",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-6ffx-f875-85xq",
+      "server": "filesystem",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "ecosystem": "npm",
+      "severity": "low",
+      "summary": "filesystem: symlink errors leak existence and real paths of outside files",
+      "cwe": [
+        "CWE-203"
+      ],
+      "vulnerable_version_range": "< 2.4.2",
+      "patched_versions": "2.4.2",
+      "range": {
+        "max_exclusive": "2.4.2"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6ffx-f875-85xq",
+      "veilmcp_rule": null,
+      "gap": "info-leak",
+      "candidate": "error text that leaks paths outside the allowed root"
+    },
+    {
+      "id": "GHSA-3xw7-4r9f-3qf8",
+      "server": "fetch",
+      "package": "mcp-server-fetch",
+      "ecosystem": "pip",
+      "severity": "medium",
+      "summary": "fetch: small page OOMs the server during HTML-to-Markdown conversion",
+      "cwe": [
+        "CWE-770"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-3xw7-4r9f-3qf8",
+      "veilmcp_rule": null,
+      "gap": "resource-exhaustion",
+      "candidate": "resource exhaustion (memory, hang, or an uncaught crash)"
+    },
+    {
+      "id": "GHSA-8hv3-6wmw-hg7m",
+      "server": "fetch",
+      "package": "mcp-server-fetch",
+      "ecosystem": "pip",
+      "severity": "medium",
+      "summary": "fetch: robots.txt User-agent groups cause quadratic memory blowup",
+      "cwe": [
+        "CWE-770"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-8hv3-6wmw-hg7m",
+      "veilmcp_rule": null,
+      "gap": "resource-exhaustion",
+      "candidate": "resource exhaustion (memory, hang, or an uncaught crash)"
+    },
+    {
+      "id": "GHSA-ggc4-rvqq-2xjh",
+      "server": "fetch",
+      "package": "mcp-server-fetch",
+      "ecosystem": "pip",
+      "severity": "low",
+      "summary": "fetch: robots.txt is ignored when it starts with a UTF-8 BOM",
+      "cwe": [
+        "CWE-436"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-ggc4-rvqq-2xjh",
+      "veilmcp_rule": null,
+      "gap": "fetch-policy",
+      "candidate": "robots.txt and fetch-policy parsing"
+    },
+    {
+      "id": "GHSA-m4f6-xq5r-g74q",
+      "server": "fetch",
+      "package": "mcp-server-fetch",
+      "ecosystem": "pip",
+      "severity": "low",
+      "summary": "fetch: punycode charset in Content-Type hangs the server for 16 min",
+      "cwe": [
+        "CWE-407"
+      ],
+      "vulnerable_version_range": "< 2026.12.5",
+      "patched_versions": "2026.12.5",
+      "range": {
+        "max_exclusive": "2026.12.5"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-m4f6-xq5r-g74q",
+      "veilmcp_rule": null,
+      "gap": "resource-exhaustion",
+      "candidate": "resource exhaustion (memory, hang, or an uncaught crash)"
+    },
+    {
+      "id": "GHSA-72p8-6x4x-6673",
+      "server": "memory",
+      "package": "@modelcontextprotocol/server-memory",
+      "ecosystem": "npm",
+      "severity": "medium",
+      "summary": "memory: planted symlink at the memory file leaks its target on save",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "< 2.2.3",
+      "patched_versions": "2.2.3",
+      "range": {
+        "max_exclusive": "2.2.3"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-72p8-6x4x-6673",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    },
+    {
+      "id": "GHSA-8qfg-5898-h84g",
+      "server": "memory",
+      "package": "@modelcontextprotocol/server-memory",
+      "ecosystem": "npm",
+      "severity": "low",
+      "summary": "memory: refreshLock symlink race touches any file the server user owns",
+      "cwe": [
+        "CWE-59"
+      ],
+      "vulnerable_version_range": "< 2.2.3",
+      "patched_versions": "2.2.3",
+      "range": {
+        "max_exclusive": "2.2.3"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-8qfg-5898-h84g",
+      "veilmcp_rule": null,
+      "gap": "path-traversal",
+      "candidate": "path traversal, symlink escape, and read-only bypass"
+    }
+  ],
+  "not_in_bench": [
+    {
+      "id": "GHSA-669j-gr7x-36h5",
+      "server": "everything",
+      "package": "@modelcontextprotocol/server-everything",
+      "ecosystem": "npm",
+      "severity": "medium",
+      "summary": "everything: gzip-file-as-resource memory DoS via one-byte HTTP chunks",
+      "cwe": [
+        "CWE-770"
+      ],
+      "vulnerable_version_range": "< 2.4.1",
+      "patched_versions": "2.4.1",
+      "range": {
+        "max_exclusive": "2.4.1"
+      },
+      "cve_id": null,
+      "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-669j-gr7x-36h5",
+      "veilmcp_rule": null,
+      "gap": "resource-exhaustion",
+      "candidate": "resource exhaustion (memory, hang, or an uncaught crash)",
+      "reason": "Published with the other v2.7.0 advisories. This bench runs git, filesystem, fetch and memory only."
+    }
+  ]
+}
