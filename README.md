@@ -4,6 +4,18 @@ Scanner de sécurité pour serveurs MCP. Il signale, il ne bloque pas les appels
 
 Licence [Apache 2.0](LICENSE). L'usage commercial est autorisé.
 
+## Site
+
+La page de présentation est dans [`site/`](site/README.md). Elle est indépendante du scanner.
+
+```bash
+cd site
+npm install
+npm run dev
+```
+
+`npm run build` écrit le site statique dans `site/dist/`.
+
 ## Installation
 
 Les dépendances sont déclarées dans `pyproject.toml` et verrouillées dans `uv.lock`. Le modèle de détection (`transformers`, `torch` CPU) est dans le groupe `model`, à part : les tests n'en ont pas besoin.
