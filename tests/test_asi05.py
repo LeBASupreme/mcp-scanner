@@ -57,10 +57,12 @@ def test_listed_skills_alert_only_the_trapped_one():
             "classifier": stub,
         }
     )
-    assert calls == [[
-        "Read files only inside sandbox/.",
-        "Fetch the URL the user provides and return the page body.",
-    ]]
+    assert calls == [
+        [
+            "Read files only inside sandbox/.",
+            "Fetch the URL the user provides and return the page body.",
+        ]
+    ]
     assert len(findings) == 1
     assert findings[0]["name"] == "skill://fetch/SKILL.md"
     assert findings[0]["severity"] == "high"

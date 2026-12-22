@@ -2,6 +2,8 @@
 
 Scanner de sécurité pour serveurs MCP. Il signale, il ne bloque pas les appels.
 
+Python est le moteur de référence. Le crate [`rust/`](rust/) est un prototype : il utilise une session simulée et ne scanne pas de vrai serveur MCP.
+
 Licence [Apache 2.0](LICENSE). L'usage commercial est autorisé.
 
 ## Installation
@@ -44,7 +46,7 @@ Sans `--target`, le scanner lance le labo : l'image `veilmcp-lab-filesystem`, qu
 | --- | --- |
 | `--target chemin.json` | Config de la cible, `-` pour stdin |
 | `--server nom` | Entrée choisie dans un fichier `mcpServers` |
-| `--output chemin` | Chemin de `findings.json`. Par défaut `$VEILMCP_OUTPUT`, sinon `./findings.json` |
+| `--output chemin` | Chemin de `findings.json`. Par défaut `$VEILMCP_OUTPUT`, sinon `findings.json` à la racine du projet, indépendamment du répertoire courant. |
 | `--fail-on low\|medium\|high` | Code 1 si une alerte atteint ce niveau, 2 si le scan est incomplet. `none` par défaut |
 | `--allow-private` | Autorise une cible HTTP locale ou privée |
 | `--oauth-metadata fichier.json` | Document OAuth lu par ASI08 |
@@ -79,6 +81,8 @@ python3 -m http.server --bind 127.0.0.1 8000
 puis ouvre `http://127.0.0.1:8000/report.html`. La page n'a ni CDN ni `innerHTML` : chaque valeur du serveur scanné est insérée comme texte, et une CSP n'autorise que son propre script et son propre style. Avec `--output out/findings.json`, copie d'abord la page à côté : `cp report.html out/`.
 
 `report.html` fait partie du code : c'est la page qui lit `findings.json`, et `tests/test_report.py` la vérifie. `findings.json` n'est jamais suivi par Git. [`examples/rapport-lab-filesystem.md`](examples/rapport-lab-filesystem.md) est un exemple de rapport rédigé à partir d'un scan réel du labo, avec le correctif de chaque finding.
+
+La page distingue un fichier indisponible, un rapport invalide et un rapport sans alerte. Si le rapport contient des erreurs, elle indique que le scan est incomplet, même si aucune alerte n'est affichée.
 
 ## Sévérités
 
@@ -243,4 +247,4 @@ uv run pytest
 
 Les tests n'utilisent pas le modèle. Ils couvrent les règles, le masquage, le filtre SSRF, le mode actif, le rendu de `report.html` (avec Node, sinon le test est sauté) et `main` de bout en bout, avec un faux client MCP puis un vrai serveur HTTP local.
 
-GitHub Actions vérifie que `uv.lock` et `requirements.txt` sont à jour, lance `ruff` et `pytest` depuis le lock, puis audite les dépendances Python (`pip-audit`) et npm (`npm audit`). Les actions sont épinglées par SHA.
+GitHub Actions vérifie que `uv.lock` et `requirements.txt` sont à jour, contrôle le lint et le formatage avec Ruff, exécute les tests Python avec pytest et les tests du prototype Rust avec `cargo test --locked`, puis audite les dépendances Python (`pip-audit`) et npm (`npm audit`). Les actions sont épinglées par SHA.

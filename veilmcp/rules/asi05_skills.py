@@ -25,9 +25,7 @@ PARTIAL = "partial coverage: SDK 2.3.0 cannot call skills/list, only skill:// re
 def run(context: dict) -> list[dict]:
     extensions = context.get("extensions") or {}
     resources = [
-        item
-        for item in context.get("skill_resources") or []
-        if str(item.get("uri", "")).startswith("skill://")
+        item for item in context.get("skill_resources") or [] if str(item.get("uri", "")).startswith("skill://")
     ]
     if not resources:
         if SKILL_EXTENSION not in extensions:

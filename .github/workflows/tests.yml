@@ -31,12 +31,16 @@ jobs:
             --no-emit-project --emit-index-url --no-header | diff - requirements.txt
       - name: Lint
         run: uv run --locked ruff check main.py veilmcp tests
+      - name: Check formatting
+        run: uv run --locked ruff format --check main.py veilmcp tests
       - name: Test without the model
         run: uv run --locked pytest -q
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Check Rust
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: Test Rust
         working-directory: rust
-        run: cargo check
+        run: cargo test --locked
 
   audit:
     runs-on: ubuntu-latest

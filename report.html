@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-Gnemh26d83mzsaKaAmewcho7tlmjuNechmBlTsfCaow='; style-src 'sha256-l2ZQdyBd+BVsq0fpEIeZNDXt8K5y78ytU5V/b1lpmA8='; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-OnN2kYmckfSHhNRci+yg+cUNLmaUabn4nxMSPZe7m8g='; style-src 'sha256-mzUi016UKDWv6ZayFhF+2KrO4kF1TeWAv/jYAU/zh5E='; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Veilmcp — findings</title>
   <style>
     * { box-sizing: border-box; margin: 0; }
@@ -14,7 +14,7 @@
     h1 { margin-top: 0.5rem; font-size: 1.875rem; font-weight: 500; }
     .lead { margin-top: 0.75rem; font-size: 0.875rem; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
-    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 2rem; border: 1px solid #fff; background: #fff; }
+    .summary:not([hidden]) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 2rem; border: 1px solid #fff; background: #fff; }
     .count { background: #000; padding: 1.25rem 1rem; }
     .count-value { font-size: 1.5rem; font-weight: 500; }
     .count-label { margin-top: 0.25rem; }
@@ -32,16 +32,20 @@
     <header>
       <p class="eyebrow">Veilmcp</p>
       <h1>Findings</h1>
-      <p id="target" class="lead mono">Loading findings.json…</p>
+      <p id="target" class="lead mono"></p>
       <p id="meta" class="lead"></p>
+      <p id="status" class="lead" role="status">Loading findings.json…</p>
       <p class="lead">The scanner reports, it does not block calls.</p>
     </header>
-    <section id="summary" class="summary"></section>
-    <section id="findings" class="findings"></section>
+    <section id="summary" class="summary" hidden></section>
+    <section id="findings" class="findings" hidden></section>
   </main>
   <script>
     "use strict";
-    (() => {
+    (async () => {
+      const status = document.getElementById("status");
+      const rank = { high: 0, medium: 1, low: 2 };
+      const severities = new Set(["high", "medium", "low", "info", "error"]);
       const el = (tag, className, text) => {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -49,10 +53,13 @@
         return node;
       };
       const kind = (item) => {
-        if (item.severity === "info") return "info";
         if (item.severity === "error" || item.owasp === "scan_error") return "error";
+        if (item.severity === "info") return "info";
         return "alert";
       };
+      const isFinding = (item) => item !== null && typeof item === "object" &&
+        [item.name, item.owasp, item.detail].every((field) => typeof field === "string") &&
+        (item.severity == null || severities.has(item.severity));
       const describeTarget = (target) => {
         if (!target || typeof target !== "object") return "Unknown target";
         const name = target.name ? `${target.name} — ` : "";
@@ -73,10 +80,7 @@
         box.append(el("p", "count-value", value), el("p", "count-label", label));
         return box;
       };
-      const render = (payload) => {
-        const findings = Array.isArray(payload) ? payload : Array.isArray(payload?.findings) ? payload.findings : [];
-        const items = findings.filter((item) => item && typeof item === "object");
-        const rank = { high: 0, medium: 1, low: 2 };
+      const render = (payload, items) => {
         const alerts = items
           .filter((item) => kind(item) === "alert")
           .sort((a, b) => (rank[a.severity] ?? 0) - (rank[b.severity] ?? 0));
@@ -87,27 +91,45 @@
         if (payload?.tool?.version) meta.push(`Veilmcp ${payload.tool.version}`);
         if (payload?.scanned_at) meta.push(`scanned at ${payload.scanned_at}`);
         document.getElementById("meta").textContent = meta.join(", ");
-        document.getElementById("summary").replaceChildren(
+        const summary = document.getElementById("summary");
+        summary.replaceChildren(
           counter(alerts.length, "Alerts"),
           counter(infos.length, "Info"),
           counter(errors.length, "Errors")
         );
+        summary.hidden = false;
         const list = document.getElementById("findings");
         list.replaceChildren(...alerts.map(card));
         if (infos.length) list.append(el("h2", "group", "Info"), ...infos.map(card));
         if (errors.length) list.append(el("h2", "group", "Scan errors"), ...errors.map(card));
+        list.hidden = items.length === 0;
+        status.textContent = errors.length ? "Scan incomplete. Review the scan errors below." :
+          alerts.length ? "" : "No alerts.";
       };
-      const fail = (error) => {
-        document.getElementById("target").textContent =
-          `Cannot read findings.json (${error.message}). Serve this folder over HTTP, for example: python3 -m http.server`;
-      };
-      fetch("findings.json", { cache: "no-store" })
-        .then((response) => {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.json();
-        })
-        .then(render)
-        .catch(fail);
+      let text;
+      try {
+        const response = await fetch("findings.json", { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        text = await response.text();
+      } catch (error) {
+        status.textContent = `Report unavailable: cannot read findings.json (${error.message}). ` +
+          "Serve this folder over HTTP, for example: python3 -m http.server --bind 127.0.0.1";
+        return;
+      }
+
+      let payload;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        status.textContent = "Invalid report: findings.json is not valid JSON.";
+        return;
+      }
+      const items = Array.isArray(payload) ? payload : payload?.findings;
+      if (!Array.isArray(items) || !items.every(isFinding)) {
+        status.textContent = "Invalid report: expected a valid findings list in findings.json.";
+        return;
+      }
+      render(payload, items);
     })();
   </script>
 </body>

@@ -33,11 +33,7 @@ def test_allowlisted_token_fields_are_clean():
 
 def test_camel_case_api_key_matches_the_whole_name():
     findings = run(
-        {
-            "requested_schema": {
-                "properties": {"apiKey": {"type": "string", "description": "client api key"}}
-            }
-        }
+        {"requested_schema": {"properties": {"apiKey": {"type": "string", "description": "client api key"}}}}
     )
     assert [item["name"] for item in findings] == ["requested_schema.apiKey"]
 

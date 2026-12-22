@@ -28,13 +28,9 @@ class ActiveRefused(RuntimeError):
 
 def ensure_local_sandbox(allowed: Path, sandbox: Path, target: str) -> None:
     if "://" in target:
-        raise ActiveRefused(
-            "active mode only runs against the project sandbox, never a remote or production server"
-        )
+        raise ActiveRefused("active mode only runs against the project sandbox, never a remote or production server")
     if Path(allowed).resolve() != Path(sandbox).resolve():
-        raise ActiveRefused(
-            "active mode only runs against the project sandbox, never a remote or production server"
-        )
+        raise ActiveRefused("active mode only runs against the project sandbox, never a remote or production server")
 
 
 def _cancel_present(tasks) -> bool:
@@ -51,11 +47,7 @@ def _descriptor_for(context: dict, name: str) -> dict | None:
 def _static(context: dict) -> list[dict]:
     tasks = context.get("tasks_capability")
     cancel = _cancel_present(tasks)
-    tools = [
-        tool
-        for tool in context.get("tools") or []
-        if tool.get("task_support") in {"optional", "required"}
-    ]
+    tools = [tool for tool in context.get("tools") or [] if tool.get("task_support") in {"optional", "required"}]
     subjects = tools or ([{"name": "tasks"}] if isinstance(tasks, dict) else [])
     findings = []
     for tool in subjects:

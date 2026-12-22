@@ -83,6 +83,12 @@ def test_output_defaults_to_veilmcp_output(run_scan, tmp_path, monkeypatch):
     assert list_tools.default_output() == out_dir / "report.json"
 
 
+def test_output_defaults_to_project_root_outside_repo(tmp_path, monkeypatch):
+    monkeypatch.delenv("VEILMCP_OUTPUT", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert list_tools.default_output() == ROOT / "findings.json"
+
+
 def test_missing_output_directory_fails_before_scanning(run_scan, tmp_path):
     client = FakeClient([[tool("read_file", "Read")]])
     result = run_scan(client, STDIO, output=tmp_path / "missing" / "findings.json")

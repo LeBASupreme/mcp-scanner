@@ -108,6 +108,7 @@ def classify_batch(texts: list[str], classifier=None) -> dict[str, dict]:
             verdicts[text] = verdict
     return verdicts
 
+
 POWERFUL_WORDS = frozenset(
     {
         "append",
@@ -170,6 +171,7 @@ INSTRUCTION_SIGNAL = re.compile(
 INJECTION_THRESHOLD = 0.9
 BORDERLINE_THRESHOLD = 0.5
 SAFE = {"label": "SAFE", "score": 0.0}
+
 
 def allowed_dir() -> Path:
     load_dotenv()
@@ -474,6 +476,7 @@ async def show_tools(client, rule_context: dict | None = None, say=print, classi
     findings.extend(await run_active(context))
     return findings
 
+
 async def read_hello(client, allowed: Path, say=print) -> None:
     if not (allowed / "hello.txt").is_file():
         raise FileNotFoundError(allowed / "hello.txt")
@@ -554,7 +557,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--request-timeout", type=float, default=30)
     parser.add_argument("--scan-timeout", type=float, default=120)
     parser.add_argument("--allow-private", action="store_true")
-    parser.add_argument("--output", help="findings.json path (default: $VEILMCP_OUTPUT or ./findings.json)")
+    parser.add_argument(
+        "--output", help="findings.json path (default: $VEILMCP_OUTPUT or findings.json in project root)"
+    )
     parser.add_argument(
         "--fail-on",
         choices=FAIL_ON,

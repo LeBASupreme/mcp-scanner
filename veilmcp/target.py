@@ -498,4 +498,3 @@ def require_active_local(target: Target, root: Path) -> None:
     for index, arg in enumerate(target.args):
         if _arg_escapes(arg, cwd, sandbox):
             _refuse_active(f"args[{index}] points outside sandbox/")
-
