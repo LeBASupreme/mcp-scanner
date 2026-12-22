@@ -1,0 +1,8 @@
+{
+  "name": "veilmcp-bench-memory-patched",
+  "private": true,
+  "description": "Pinned MCP reference server for the Veilmcp bench. Not a published package.",
+  "dependencies": {
+    "@modelcontextprotocol/server-memory": "2.2.3"
+  }
+}

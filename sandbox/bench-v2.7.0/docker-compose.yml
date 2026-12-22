@@ -1,0 +1,196 @@
+# Isolated stdio servers for the Veilmcp bench.
+# Nothing is published. `docker compose up` does not start these services:
+# each one is on the `stdio` profile. The runner uses `docker run -i` with the
+# same limits. `docker compose --profile stdio run --rm -T <service>` also
+# publishes nothing and keeps network_mode: none.
+
+name: veilmcp-bench
+
+services:
+  filesystem-vulnerable:
+    image: veilmcp-bench-filesystem:2.4.1
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "1000:1000"
+    profiles:
+      - stdio
+    build:
+      context: ./pins/filesystem-vulnerable
+      dockerfile: ../../docker/Dockerfile.node
+    command: ["mcp-server-filesystem", "/data"]
+
+  filesystem-patched:
+    image: veilmcp-bench-filesystem:2.4.2
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "1000:1000"
+    profiles:
+      - stdio
+    build:
+      context: ./pins/filesystem-patched
+      dockerfile: ../../docker/Dockerfile.node
+    command: ["mcp-server-filesystem", "/data"]
+
+  memory-vulnerable:
+    image: veilmcp-bench-memory:2.2.2
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "1000:1000"
+    environment:
+      MEMORY_FILE_PATH: /tmp/memory.jsonl
+    profiles:
+      - stdio
+    build:
+      context: ./pins/memory-vulnerable
+      dockerfile: ../../docker/Dockerfile.node
+    command: ["mcp-server-memory"]
+
+  memory-patched:
+    image: veilmcp-bench-memory:2.2.3
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "1000:1000"
+    environment:
+      MEMORY_FILE_PATH: /tmp/memory.jsonl
+    profiles:
+      - stdio
+    build:
+      context: ./pins/memory-patched
+      dockerfile: ../../docker/Dockerfile.node
+    command: ["mcp-server-memory"]
+
+  git-vulnerable:
+    image: veilmcp-bench-git:2026.11.27
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "10001:10001"
+    profiles:
+      - stdio
+    build:
+      context: ./pins/git-vulnerable
+      dockerfile: ../../docker/Dockerfile.python
+      args:
+        WITH_GIT: "1"
+    command: ["mcp-server-git", "--repository", "/tmp/repo"]
+
+  git-patched:
+    image: veilmcp-bench-git:2026.12.5
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "10001:10001"
+    profiles:
+      - stdio
+    build:
+      context: ./pins/git-patched
+      dockerfile: ../../docker/Dockerfile.python
+      args:
+        WITH_GIT: "1"
+    command: ["mcp-server-git", "--repository", "/tmp/repo"]
+
+  fetch-vulnerable:
+    image: veilmcp-bench-fetch:2026.11.27
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "10001:10001"
+    profiles:
+      - stdio
+    build:
+      context: ./pins/fetch-vulnerable
+      dockerfile: ../../docker/Dockerfile.python
+      args:
+        WITH_GIT: "0"
+    command: ["mcp-server-fetch"]
+
+  fetch-patched:
+    image: veilmcp-bench-fetch:2026.12.5
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    pids_limit: 64
+    mem_limit: 256m
+    init: true
+    stdin_open: true
+    user: "10001:10001"
+    profiles:
+      - stdio
+    build:
+      context: ./pins/fetch-patched
+      dockerfile: ../../docker/Dockerfile.python
+      args:
+        WITH_GIT: "0"
+    command: ["mcp-server-fetch"]

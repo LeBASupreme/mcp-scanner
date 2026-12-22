@@ -18,6 +18,8 @@ wheels/
 # Scan output
 findings.json
 .findings-*.json
+sandbox/bench-v2.7.0/reports/*
+!sandbox/bench-v2.7.0/reports/.gitignore
 
 # Rust build
 rust/target/
